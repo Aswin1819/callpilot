@@ -1,0 +1,53 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+
+# Secrets: never commit real env files
+.env
+.env.*
+!.env.example
+
+# Runtime data: SQLite DB, call recordings, browser-test audio, E2E output
+data/
+recordings/
+*.wav
+*.sqlite
+*.db
+
+# Speech models (downloaded by scripts/download_models.py, hundreds of MB)
+models/
+*.onnx
+*.onnx.json
+*.bin
+*.pt
+
+# Node / Next.js
+node_modules/
+web/.next/
+web/out/
+*.tsbuildinfo
+npm-debug.log*
+
+# Evals scratch
+evals/.promptfoo/
+evals/pf-results.json
+
+# Learning guide build tooling and intermediates (regenerable)
+docs/guide/.tools/
+docs/guide/callpilot-guide.html
+docs/guide/__pycache__/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

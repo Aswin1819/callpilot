@@ -1,0 +1,7 @@
+.venv
+data
+models
+web/node_modules
+web/.next
+**/__pycache__
+.git

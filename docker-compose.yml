@@ -1,0 +1,74 @@
+# docker compose up --build   ->  web http://localhost:3106, API :8106, voice :8206, Postgres :5506
+# Ports are bound to 127.0.0.1: the API has no authentication and is for local use only.
+# First start downloads ~260 MB of local speech models into the "models" volume.
+# Set ANTHROPIC_API_KEY in .env to use Claude; without it the offline fake LLM is used.
+# (The Claude Code login is not available inside the containers; use scripts/dev.ps1 for that.)
+name: callpilot
+
+x-backend: &backend
+  build: { context: ., dockerfile: backend/Dockerfile }
+  env_file: [{ path: .env, required: false }]
+  environment:
+    DATABASE_URL: postgresql+psycopg://callpilot:callpilot@postgres:5432/callpilot
+    WEB_ORIGIN: http://localhost:3106
+  volumes:
+    - models:/app/models
+    - data:/app/data
+  depends_on:
+    postgres: { condition: service_healthy }
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: callpilot
+      POSTGRES_PASSWORD: callpilot   # local dev only
+      POSTGRES_DB: callpilot
+    ports: ["127.0.0.1:5506:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U callpilot"]
+      interval: 3s
+      retries: 20
+
+  api:
+    <<: *backend
+    command: sh -c "python -m callpilot.seed --if-empty && uvicorn callpilot.api.main:app --host 0.0.0.0 --port 8106"
+    ports: ["127.0.0.1:8106:8106"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8106/api/health', timeout=3)"]
+      interval: 5s
+      retries: 30
+
+  voice:
+    <<: *backend
+    command: sh -c "python /app/scripts/download_models.py && uvicorn callpilot.voice.server:app --host 0.0.0.0 --port 8206"
+    ports: ["127.0.0.1:8206:8206"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8206/health', timeout=3)"]
+      interval: 5s
+      start_period: 10m   # first start downloads the speech models
+      retries: 30
+    depends_on:   # replaces the anchor's depends_on, so postgres must be listed again
+      postgres: { condition: service_healthy }
+      api: { condition: service_healthy }
+
+  web:
+    build:
+      context: ./web
+      args:   # baked into the browser bundle at build time (the browser calls these, not the container)
+        NEXT_PUBLIC_API_URL: http://localhost:8106
+        NEXT_PUBLIC_VOICE_URL: ws://localhost:8206
+    ports: ["127.0.0.1:3106:3106"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3106/"]
+      interval: 5s
+      retries: 30
+    depends_on:
+      api: { condition: service_healthy }
+      voice: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  models:
+  data:
