@@ -1,0 +1,153 @@
+"""Campaigns and the call queue.
+
+A campaign is a list of customers to reach for one reason. Creating one
+selects eligible policies from the book of business and queues a CallTask
+for each. ``start_call`` is the single entry point for *every* call attempt,
+whatever the channel, so the pre-call compliance gates can never be skipped:
+
+    next_task() -> start_call() -> [gates] -> Call row + CallContext
+                                          \\-> blocked: ComplianceEvent, no call
+    ... conversation ...
+    finish_call() -> outcome on Call + CallTask, post-call audit
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from ..agent.context import CallContext
+from ..compliance.gates import GateDecision, check_can_call
+from ..db import Call, CallTask, Campaign, Claim, ComplianceEvent, Policy, session, utcnow
+
+KINDS = ("renewal_reminder", "missing_documents", "premium_due")
+
+
+def eligible_policies(s: Session, kind: str, today: date | None = None) -> list[tuple[Policy, Claim | None]]:
+    today = today or date.today()
+    if kind == "renewal_reminder":
+        rows = s.scalars(
+            select(Policy).where(Policy.status == "pending_renewal", Policy.renewal_date <= today + timedelta(days=45))
+        ).all()
+        return [(p, None) for p in rows]
+    if kind == "premium_due":
+        rows = s.scalars(select(Policy).where(Policy.amount_due_cents > 0)).all()
+        return [(p, None) for p in rows]
+    if kind == "missing_documents":
+        rows = s.scalars(select(Claim).where(Claim.status == "awaiting_documents")).all()
+        return [(c.policy, c) for c in rows]
+    raise ValueError(f"unknown campaign kind {kind!r}")
+
+
+def create_campaign(s: Session, name: str, kind: str) -> Campaign:
+    if kind not in KINDS:
+        raise ValueError(f"kind must be one of {KINDS}")
+    camp = Campaign(name=name, kind=kind, status="draft")
+    s.add(camp)
+    s.flush()
+    for policy, claim in eligible_policies(s, kind):
+        s.add(
+            CallTask(
+                campaign_id=camp.id,
+                customer_id=policy.customer_id,
+                policy_id=policy.id,
+                claim_id=claim.id if claim else None,
+            )
+        )
+    s.flush()
+    return camp
+
+
+@dataclass
+class StartResult:
+    decision: GateDecision
+    call_id: int | None = None
+    ctx: CallContext | None = None
+
+
+def start_call(task_id: int, channel: str, *, enforce_hours: bool = True, now: datetime | None = None) -> StartResult:
+    """Run the gates; if they pass, create the Call row and return its context."""
+    with session() as s:
+        task = s.get(CallTask, task_id)
+        if task is None:
+            raise LookupError(f"task {task_id} not found")
+        decision = check_can_call(s, task, now_utc=now, enforce_hours=enforce_hours)
+        if not decision.allowed:
+            s.add(
+                ComplianceEvent(
+                    task_id=task.id, kind=f"blocked_{decision.rule}", severity="block", detail=decision.reason
+                )
+            )
+            if decision.rule in ("dnc", "retry_limit"):
+                task.status = "blocked" if decision.rule == "dnc" else "exhausted"
+                task.blocked_reason = decision.reason
+            return StartResult(decision)
+        # Claim the attempt atomically: two tabs (or a double click) can pass the gate at the same
+        # moment, but only one UPDATE matches the attempt count both of them read.
+        claimed = s.execute(
+            update(CallTask)
+            .where(CallTask.id == task.id, CallTask.attempts == task.attempts)
+            .values(attempts=task.attempts + 1, last_attempt_at=now or utcnow(), status="in_progress")
+            .execution_options(synchronize_session=False)
+        ).rowcount
+        if claimed != 1:
+            busy = GateDecision(False, "busy", "Another call for this task started at the same moment.")
+            s.add(ComplianceEvent(task_id=task.id, kind="blocked_busy", severity="block", detail=busy.reason))
+            return StartResult(busy)
+        s.refresh(task)
+        call = Call(task_id=task.id, channel=channel, recording_consent=None)
+        s.add(call)
+        s.flush()
+        hours_note = "" if enforce_hours else " Calling-hours check skipped (local demo/simulation, no real phone)."
+        s.add(
+            ComplianceEvent(
+                call_id=call.id, task_id=task.id, kind="precall_checks_passed", detail=decision.reason + hours_note
+            )
+        )
+        ctx = CallContext.from_task(s, task, call.id)
+        return StartResult(decision, call.id, ctx)
+
+
+def finish_call(call_id: int, outcome: str, notes: str | None, metrics: dict | None = None):
+    """Close the Call, move the task forward, and run the post-call audit."""
+    from ..compliance.audit import audit_call  # avoid import cycle
+
+    with session() as s:
+        call = s.get(Call, call_id)
+        call.ended_at = call.ended_at or utcnow()
+        call.outcome = outcome
+        call.outcome_notes = notes
+        call.state = "ended"
+        if metrics:
+            call.metrics = {**(call.metrics or {}), **metrics}
+        task = call.task
+        task.outcome = outcome
+        if outcome in ("renewed", "wrong_person", "wants_human"):
+            task.status = "completed"
+        elif outcome == "do_not_call":
+            task.status = "blocked"
+            task.blocked_reason = "Customer opted out on the call."
+        elif outcome == "callback_scheduled":
+            task.status = "callback_due"
+        else:  # dropped / no outcome: retry later if attempts remain
+            from ..config import get_settings
+
+            task.status = "queued" if task.attempts < get_settings().max_attempts_per_task else "exhausted"
+    return audit_call(call_id)
+
+
+def next_task(campaign_id: int, now: datetime | None = None, enforce_hours: bool = True) -> int | None:
+    """First queued task in the campaign that passes every gate right now (no side effects)."""
+    with session() as s:
+        tasks = s.scalars(
+            select(CallTask)
+            .where(CallTask.campaign_id == campaign_id, CallTask.status.in_(("queued", "callback_due")))
+            .order_by(CallTask.id)
+        ).all()
+        for t in tasks:
+            if check_can_call(s, t, now_utc=now, enforce_hours=enforce_hours).allowed:
+                return t.id
+    return None

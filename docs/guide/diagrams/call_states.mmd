@@ -1,0 +1,9 @@
+stateDiagram-v2
+  [*] --> greeting: pre-call gates passed
+  greeting --> verifying: scripted opening (AI disclosure + recording notice)
+  verifying --> verified: verify_identity matches DOB + ZIP
+  verifying --> verification_failed: 2 wrong attempts
+  verifying --> ended: wrong person / opt-out / human / callback
+  verified --> ended: mark_outcome or transfer or opt-out
+  verification_failed --> ended: callback or human only
+  ended --> [*]: finish_call + post-call audit

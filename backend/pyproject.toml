@@ -1,0 +1,46 @@
+[project]
+name = "callpilot"
+version = "0.1.0"
+description = "Open-source outbound voice agent for insurance follow-up calls (Pipecat + Claude, local speech by default)."
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+  "pipecat-ai[silero,websocket]>=1.19,<2",
+  "anthropic>=1.0",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "pydantic-settings>=2.4",
+  "twilio>=9.0",
+  "httpx>=0.27",
+]
+
+[project.optional-dependencies]
+# Local, free speech engines (the default). Downloads models on first use.
+local = ["pipecat-ai[whisper,piper,kokoro]>=1.19,<2"]
+# Paid provider adapters, switchable with STT_PROVIDER / TTS_PROVIDER.
+cloud = ["pipecat-ai[deepgram,elevenlabs]>=1.19,<2"]
+# Claude through your own Claude Code login (LLM_PROVIDER=claude_code). Optional: falls back to `claude -p`.
+claude-code = ["claude-agent-sdk>=0.2"]
+dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.6"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["callpilot*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = ["audio: needs local speech models (faster-whisper + piper); skipped if absent"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "B008"]

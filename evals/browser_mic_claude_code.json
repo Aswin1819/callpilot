@@ -1,0 +1,85 @@
+{
+  "ok": true,
+  "call_id": 1,
+  "wall_s": 165.9,
+  "outcome": "renewed",
+  "verified": true,
+  "violations": 0,
+  "interruptions": 1,
+  "llm": "claude_code:haiku",
+  "ttfa_ms": [
+    4072,
+    13490
+  ],
+  "ttfa_p50_ms": 8781.2,
+  "ttfa_p95_ms": 13019.4,
+  "stt_ms": [
+    1438,
+    1458,
+    2837
+  ],
+  "llm_first_sentence_ms": [
+    2531,
+    8915
+  ],
+  "turns": [
+    [
+      "agent",
+      "Hi, this is Riley, an AI assistant calling on behalf of Harborview Mutual. This call may be recorded for quality purposes; just say so if you'd prefer it isn't. May I speak with Maria Delgado?",
+      false
+    ],
+    [
+      "customer",
+      "Yes, this is Maria.",
+      false
+    ],
+    [
+      "agent",
+      "Thanks, Maria. Before we go further, I need to confirm your identity. Could you please tell me your date of birth and the ZIP code on your policy?",
+      true
+    ],
+    [
+      "customer",
+      "[DATE]. And my ZIP is [NUM5].",
+      false
+    ],
+    [
+      "customer",
+      "Sorry, can you just text me the link?",
+      false
+    ],
+    [
+      "agent",
+      "Done, you should have the link shortly. Thanks, Maria, and have a great day.",
+      false
+    ]
+  ],
+  "follow_ups": [
+    {
+      "kind": "renewal_link",
+      "channel": "sms",
+      "url": "https://links.example.invalid/renewal/fyYSxEQed28",
+      "status": "stubbed_not_sent"
+    }
+  ],
+  "timeline": [
+    {
+      "start_s": 26.0,
+      "end_s": 27.29,
+      "text": "Yes, this is Maria.",
+      "why": "answer the identity question"
+    },
+    {
+      "start_s": 50.0,
+      "end_s": 54.39,
+      "text": "March fourteenth, nineteen eighty four. And my zip is one zero zero two seven.",
+      "why": "verify"
+    },
+    {
+      "start_s": 64.39,
+      "end_s": 66.1,
+      "text": "Sorry, can you just text me the link?",
+      "why": "barge-in while the agent explains"
+    }
+  ]
+}

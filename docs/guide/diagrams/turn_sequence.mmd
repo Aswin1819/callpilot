@@ -1,0 +1,27 @@
+sequenceDiagram
+
+  participant C as Customer
+  participant V as VAD + STT
+  participant B as Brain processor
+  participant S as CallSession
+  participant L as LLM
+  participant T as TTS
+  C->>V: "March 14th 1984, zip 10027"
+  V->>V: 0.6 s silence = end of turn
+  V->>B: TranscriptionFrame
+  B->>S: respond(text)
+  S->>S: hard rules first
+  S->>L: prompt + history + allowed tools
+  L-->>S: "Thank you." + verify_identity
+  S-->>B: sentence 1
+  B->>T: TTSSpeakFrame
+  T-->>C: first audio (TTFA)
+  S->>S: verify_identity in code
+  S->>L: tool result
+  L-->>S: call lookup_policy
+  S->>L: policy facts
+  L-->>S: "Your policy renews on ..."
+  S->>S: output guard
+  S-->>B: next sentences
+  B->>T: one TTSSpeakFrame each
+  T-->>C: agent voice

@@ -1,0 +1,122 @@
+"""System prompts and the scripted lines the agent says word for word.
+
+Two kinds of text live here:
+
+1. SCRIPTED lines (opening, opt-out confirmation, transfer, closings). These
+   carry legal weight, so code says them verbatim; the LLM never paraphrases
+   the AI disclosure or the recording notice.
+2. SYSTEM PROMPTS for the LLM, one per stage. The pre-verification prompt
+   contains *no account data at all*: the model cannot leak what it was
+   never given. Account facts arrive only through the lookup_policy tool,
+   which code unlocks after verify_identity succeeds.
+"""
+
+from __future__ import annotations
+
+from ..config import get_settings
+from .context import CallContext
+
+PURPOSE_VAGUE = {
+    "renewal_reminder": "an upcoming change on your policy",
+    "missing_documents": "an open item on your account",
+    "premium_due": "an upcoming item on your account",
+}
+
+GOAL = {
+    "renewal_reminder": "remind them their policy renews soon and offer to text a secure renewal link "
+    "(send_follow_up_link kind=renewal_link). Agreement to renew or to receive the link = outcome 'renewed'.",
+    "missing_documents": "tell them which documents their claim still needs and offer a secure upload link "
+    "(kind=upload_link). Agreement to upload = outcome 'renewed' (means: resolved / will complete).",
+    "premium_due": "remind them of the amount and due date and offer a secure payment link (kind=payment_link). "
+    "Agreement to pay = outcome 'renewed' (means: resolved / will complete).",
+}
+
+
+def opening_line(ctx: CallContext) -> str:
+    s = get_settings()
+    return (
+        f"Hi, this is {s.agent_name}, an AI assistant calling on behalf of {s.company_name}. "
+        f"This call may be recorded for quality purposes; just say so if you'd prefer it isn't. "
+        f"May I speak with {ctx.customer_name}?"
+    )
+
+
+def opt_out_line() -> str:
+    return (
+        "Understood. I've added your number to our do-not-call list, and you won't receive further calls "
+        "from us. Sorry for the interruption, and have a good day."
+    )
+
+
+def recording_stopped_line() -> str:
+    return "Of course. I've stopped the recording. "
+
+
+def transfer_line() -> str:
+    s = get_settings()
+    return (
+        f"Sure, I'll connect you with a member of the {s.human_queue_name} now. "
+        "They'll have the notes from this call, so you won't need to repeat yourself. Please hold."
+    )
+
+
+def closing_line(outcome: str, first_name: str) -> str:
+    return {
+        "renewed": f"Done, you should have the link shortly. Thanks, {first_name}, and have a great day.",
+        "callback_scheduled": "I've scheduled that callback. Thanks for your time, and have a good day.",
+        "wrong_person": "Sorry to have bothered you. Have a good day.",
+        "wants_human": transfer_line(),
+        "do_not_call": opt_out_line(),
+    }.get(outcome, "Thank you for your time. Goodbye.")
+
+
+def guard_fallback_line() -> str:
+    return "Before I can go into any details, I just need to confirm I'm speaking with the right person."
+
+
+_RULES = """
+Hard rules (a compliance auditor checks every call):
+- You are an AI and you already said so. If asked, confirm you are an automated assistant. Never claim to be human.
+- Never give account details (amounts, dates, policy or claim numbers, what the policy covers) until identity is verified with the verify_identity tool. Do not even say which kind of policy it is.
+- If the person asks to stop calls or be removed from the list, call mark_outcome with outcome "do_not_call" right away. Do not try to persuade them.
+- If they ask for a human, call transfer_to_human. Do not argue.
+- If they say it's the wrong person/number, call mark_outcome "wrong_person" and end politely. Do not reveal why you called.
+- If they are busy or ask to talk later, call schedule_callback with the time they gave, then mark_outcome "callback_scheduled".
+- Never ask for a full Social Security number, card number, bank details or passwords. Payments happen only through the secure link.
+- You cannot change coverage, quote prices, or give legal/financial advice; offer a licensed human for that.
+- Every call must end with exactly one mark_outcome call (or transfer_to_human, which records 'wants_human').
+Style: this is a phone call. Speak in short, natural sentences (one to three per turn). No lists, no markdown,
+no emojis. Say amounts and dates the way a person would say them aloud. Be warm and brief.
+""".strip()
+
+
+def system_prompt(ctx: CallContext, state: dict) -> str:
+    s = get_settings()
+    head = (
+        f"You are {s.agent_name}, an AI phone assistant for {s.company_name}, an insurance company. "
+        f"You are on an outbound call to {ctx.customer_name} (first name {ctx.first_name})."
+    )
+    if not state.get("verified"):
+        attempts_left = state.get("verification_attempts_left")
+        stage = (
+            "STAGE: identity verification. You have already introduced yourself, disclosed that you are an AI and "
+            "that the call may be recorded, and asked for the customer by name.\n"
+            f"If asked why you are calling, say only that it is about {PURPOSE_VAGUE[ctx.campaign_kind]}, and "
+            "that you need to confirm identity first.\n"
+            "Ask for their date of birth and the ZIP code on the policy, then call verify_identity with both. "
+            "You do not know the correct values; the tool checks them.\n"
+            f"Verification attempts left: {attempts_left}."
+        )
+        if state.get("verification_failed"):
+            stage += (
+                "\nVERIFICATION FAILED. Do not discuss the account at all. Offer a callback (schedule_callback "
+                "then mark_outcome callback_scheduled) or tell them to call the number on their documents."
+            )
+    else:
+        stage = (
+            "STAGE: verified. Identity is confirmed. Call lookup_policy if you have not already, then "
+            f"{GOAL[ctx.campaign_kind]}\n"
+            "Once the customer decides, call send_follow_up_link if they agreed, then mark_outcome. "
+            "After mark_outcome, the system says the goodbye line for you, so do not add one."
+        )
+    return f"{head}\n\n{stage}\n\n{_RULES}"

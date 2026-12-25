@@ -1,0 +1,10 @@
+flowchart TD
+  In["transport.input()<br/>mic audio: 16 kHz PCM, 20 ms chunks"] --> VAD["VADProcessor (Silero)<br/>start after 0.2 s speech, stop after 0.6 s silence"]
+  VAD --> STT["STT: faster-whisper base.en"]
+  STT -- "TranscriptionFrame" --> Brain["AgentBrainProcessor<br/>wraps CallSession"]
+  Brain -- "TTSSpeakFrame, one per sentence" --> TTS["TTS: Piper"]
+  TTS -- "audio frames" --> Out["transport.output()<br/>to the speaker, paced in real time"]
+  Out --> Rec["AudioBufferProcessor<br/>stereo recording, only with consent"]
+  VAD -. "user talks while the<br/>bot talks = barge-in" .-> Brain
+  Brain -. "InterruptionFrame: flush<br/>TTS, output and browser" .-> TTS
+  Out -. "BotStarted / BotStopped<br/>(sent upstream)" .-> Brain

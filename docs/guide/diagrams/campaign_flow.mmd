@@ -1,0 +1,15 @@
+flowchart TD
+  A["Create campaign<br/>(renewal, missing documents, premium due)"] --> B["Select eligible policies<br/>and queue one CallTask each"]
+  B --> C{"Pick next task"}
+  C --> D{"Pre-call gates"}
+  D -- "a gate fails" --> X["Logged with the reason:<br/>do-not-call = blocked<br/>3 attempts used = exhausted<br/>under 4 h since last try = later<br/>outside 9:00-20:00 callee time = later"]
+  D -- "all pass" --> E["Create Call row,<br/>attempts + 1"]
+  E --> F["Conversation<br/>browser call or simulated callee"]
+  F --> G{"Outcome"}
+  G -- "renewed / wrong person /<br/>wants human" --> H["Task completed"]
+  G -- "callback<br/>scheduled" --> I["Task callback_due"]
+  G -- "do not call" --> J["Number added to DNC,<br/>task blocked"]
+  G -- "dropped,<br/>no outcome" --> K["Back to queue<br/>if attempts remain"]
+  H & I & J & K --> L["Post-call audit:<br/>10 rules, violations logged"]
+  I -.-> C
+  K -.-> C

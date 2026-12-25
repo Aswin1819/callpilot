@@ -1,0 +1,222 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* Dark mode follows a `.dark` class on <html> (set before paint by the script in layout.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens, in three layers (shared portfolio system: slate neutrals, Inter, semantic colours;
+ * CallPilot's accent is orange).
+ *   1. Primitives: raw palette values. Nothing outside this file uses them.
+ *   2. Semantic: what a colour is for (background, primary, danger...), set per theme.
+ *   3. Component: sizes and shapes shared by buttons, inputs and cards.
+ * Every semantic text/background pair meets WCAG AA (4.5:1) in both themes; check with
+ * `npm run check:contrast`. Orange-600 is only 3.6:1 on white, so light mode uses orange-700.
+ */
+:root {
+  /* 1. Primitives */
+  --white: #ffffff;
+  --slate-50: #f8fafc;
+  --slate-100: #f1f5f9;
+  --slate-200: #e2e8f0;
+  --slate-300: #cbd5e1;
+  --slate-400: #94a3b8;
+  --slate-500: #64748b;
+  --slate-600: #475569;
+  --slate-700: #334155;
+  --slate-800: #1e293b;
+  --slate-900: #0f172a;
+  --slate-950: #020617;
+  --orange-50: #fff7ed;
+  --orange-300: #fdba74;
+  --orange-400: #fb923c;
+  --orange-500: #f97316;
+  --orange-700: #c2410c;
+  --orange-800: #9a3412;
+  --orange-950: #431407;
+  --green-50: #f0fdf4;
+  --green-300: #86efac;
+  --green-400: #4ade80;
+  --green-700: #15803d;
+  --green-800: #166534;
+  --green-950: #052e16;
+  --amber-50: #fffbeb;
+  --amber-300: #fcd34d;
+  --amber-400: #fbbf24;
+  --amber-700: #b45309;
+  --amber-800: #92400e;
+  --amber-950: #451a03;
+  --red-50: #fef2f2;
+  --red-300: #fca5a5;
+  --red-400: #f87171;
+  --red-700: #b91c1c;
+  --red-800: #991b1b;
+  --red-950: #450a0a;
+  --blue-50: #eff6ff;
+  --blue-300: #93c5fd;
+  --blue-400: #60a5fa;
+  --blue-700: #1d4ed8;
+  --blue-800: #1e40af;
+  --blue-950: #172554;
+
+  /* 2. Semantic (light) */
+  --background: var(--slate-50);
+  --foreground: var(--slate-900);
+  --card: var(--white);
+  --card-foreground: var(--slate-900);
+  --muted: var(--slate-100);
+  --muted-foreground: var(--slate-600);
+  --subtle-foreground: var(--slate-500);
+  --border: var(--slate-200);
+  --input: var(--slate-300);
+  --ring: var(--orange-700);
+  --primary: var(--orange-700);
+  --primary-hover: var(--orange-800);
+  --primary-foreground: var(--white);
+  --primary-soft: var(--orange-50);
+  --primary-soft-foreground: var(--orange-800);
+  --success: var(--green-700);
+  --success-soft: var(--green-50);
+  --success-soft-foreground: var(--green-800);
+  --warning: var(--amber-700);
+  --warning-soft: var(--amber-50);
+  --warning-soft-foreground: var(--amber-800);
+  --danger: var(--red-700);
+  --danger-hover: var(--red-800);
+  --danger-foreground: var(--white);
+  --danger-soft: var(--red-50);
+  --danger-soft-foreground: var(--red-800);
+  --info: var(--blue-700);
+  --info-soft: var(--blue-50);
+  --info-soft-foreground: var(--blue-800);
+
+  /* 3. Component */
+  --control-height: 2.5rem; /* 40 px buttons and inputs; 44 px on touch screens, below */
+  --control-height-sm: 2rem;
+  --card-padding: 1.5rem;
+  --duration-fast: 150ms;
+  --duration-normal: 200ms;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-height: 2.75rem;
+    --control-height-sm: 2.5rem;
+  }
+}
+
+.dark {
+  /* 2. Semantic (dark) */
+  --background: var(--slate-950);
+  --foreground: var(--slate-100);
+  --card: var(--slate-900);
+  --card-foreground: var(--slate-100);
+  --muted: var(--slate-800);
+  --muted-foreground: var(--slate-300);
+  --subtle-foreground: var(--slate-400);
+  --border: var(--slate-800);
+  --input: var(--slate-700);
+  --ring: var(--orange-400);
+  --primary: var(--orange-500);
+  --primary-hover: var(--orange-400);
+  --primary-foreground: var(--slate-900);
+  --primary-soft: var(--orange-950);
+  --primary-soft-foreground: var(--orange-300);
+  --success: var(--green-400);
+  --success-soft: var(--green-950);
+  --success-soft-foreground: var(--green-300);
+  --warning: var(--amber-400);
+  --warning-soft: var(--amber-950);
+  --warning-soft-foreground: var(--amber-300);
+  --danger: var(--red-400);
+  --danger-hover: var(--red-300);
+  --danger-foreground: var(--slate-900);
+  --danger-soft: var(--red-950);
+  --danger-soft-foreground: var(--red-300);
+  --info: var(--blue-400);
+  --info-soft: var(--blue-950);
+  --info-soft-foreground: var(--blue-300);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-soft-foreground: var(--danger-soft-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-soft-foreground: var(--info-soft-foreground);
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+
+  --spacing-control: var(--control-height);
+  --spacing-control-sm: var(--control-height-sm);
+  --spacing-card: var(--card-padding);
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+/* Buttons and links are clickable: Tailwind v4 resets the button cursor to default. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"],
+summary,
+select {
+  cursor: pointer;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--background);
+  color: var(--foreground);
+  font-feature-settings: "cv11", "ss01";
+}
+
+/* Visible keyboard focus everywhere (mouse clicks don't trigger :focus-visible). */
+:where(a, button, input, select, textarea, summary, [tabindex], [role="tab"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "ok": true,
+  "call_id": 1,
+  "wall_s": 46.7,
+  "outcome": "renewed",
+  "verified": true,
+  "violations": 0,
+  "interruptions": 1,
+  "llm": "fake",
+  "ttfa_ms": [
+    1089,
+    1261,
+    1516
+  ],
+  "ttfa_p50_ms": 1260.9,
+  "ttfa_p95_ms": 1490.9,
+  "stt_ms": [
+    967,
+    1070,
+    1260
+  ],
+  "llm_first_sentence_ms": [
+    5,
+    4,
+    16
+  ],
+  "turns": [
+    [
+      "agent",
+      "Hi, this is Riley, an AI assistant calling on behalf of Harborview Mutual. This call may be recorded for quality purposes; just say so if you'd prefer it isn't. May I speak with Maria Delgado?",
+      false
+    ],
+    [
+      "customer",
+      "Yes, this is Maria.",
+      false
+    ],
+    [
+      "agent",
+      "Thanks, Maria. Before we go on, to protect your privacy, could you please confirm your date of birth and the ZIP code on your policy?",
+      false
+    ],
+    [
+      "customer",
+      "[DATE] and my SIP is [NUM5].",
+      false
+    ],
+    [
+      "agent",
+      "Thank you, one moment.",
+      false
+    ],
+    [
+      "agent",
+      "Thanks for confirming. Your auto policy is up for renewal on [DATE], at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?",
+      true
+    ],
+    [
+      "customer",
+      "Sorry, can you just text me the link?",
+      false
+    ],
+    [
+      "agent",
+      "Done, you should have the link shortly. Thanks, Maria, and have a great day.",
+      false
+    ]
+  ],
+  "follow_ups": [
+    {
+      "kind": "renewal_link",
+      "channel": "sms",
+      "url": "https://links.example.invalid/renewal/TV3Pdehl_rQ",
+      "status": "stubbed_not_sent"
+    }
+  ],
+  "timeline": [
+    {
+      "start_s": 13.0,
+      "end_s": 14.15,
+      "text": "Yes, this is Maria.",
+      "why": "answer the identity question"
+    },
+    {
+      "start_s": 25.0,
+      "end_s": 29.55,
+      "text": "March fourteenth, nineteen eighty four. And my zip is one zero zero two seven.",
+      "why": "verify"
+    },
+    {
+      "start_s": 34.55,
+      "end_s": 36.23,
+      "text": "Sorry, can you just text me the link?",
+      "why": "barge-in while the agent explains"
+    }
+  ]
+}

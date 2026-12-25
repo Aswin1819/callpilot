@@ -1,0 +1,30 @@
+flowchart TB
+  subgraph Browser["Browser (Next.js, port 3106)"]
+    UI["Dashboard, queue,<br/>call review, compliance log"]
+    CallPage["Call page<br/>mic / simulated audio / typing"]
+  end
+  subgraph API["API server (FastAPI, port 8106)"]
+    Routes["REST routes<br/>api/main.py"]
+    Sim["Simulated callees<br/>evals/harness.py"]
+    Campaigns["Campaign service<br/>start_call / finish_call"]
+  end
+  subgraph Voice["Voice server (FastAPI + Pipecat, port 8206)"]
+    WS["/ws/call/{task_id}"]
+    Pipe["Pipecat pipeline<br/>VAD, STT, brain, TTS"]
+    Brain["CallSession<br/>rules, LLM, guard, tools"]
+  end
+  DB[("Database<br/>SQLite or Postgres 5506")]
+  LLM["Claude API<br/>or offline fake LLM"]
+  Twilio["Twilio adapter<br/>(stub, never dials)"]
+  UI -- "HTTP JSON" --> Routes
+  CallPage -- "websocket:<br/>PCM audio + JSON events" --> WS
+  Routes --> Campaigns
+  Routes --> Sim
+  Sim --> Brain
+  WS --> Campaigns
+  WS --> Pipe
+  Pipe --> Brain
+  Brain --> LLM
+  Campaigns --> DB
+  Brain --> DB
+  Twilio -. "same pipeline,<br/>different serializer" .-> Pipe
