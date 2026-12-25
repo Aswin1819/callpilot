@@ -148,16 +148,16 @@ export function CallReview() {
             <div className="mb-4 grid grid-cols-3 gap-2">
               <Stat label="TTFA p50" value={ms(c.metrics.ttfa_p50_ms)} />
               <Stat label="TTFA p95" value={ms(c.metrics.ttfa_p95_ms)} />
-              <Stat label="Barge-ins" value={c.metrics.interruptions} />
+              <Stat label="Barge-ins" value={c.metrics.interruptions ?? "—"} />
             </div>
             <h3 className="mb-1 text-xs font-semibold text-foreground">Time to first agent audio, per turn</h3>
-            <TurnBars values={c.metrics.ttfa_ms} label="TTFA" />
+            <TurnBars values={c.metrics.ttfa_ms ?? []} label="TTFA" />
             <div className="mt-4 grid grid-cols-2 gap-2 text-sm text-foreground">
               <div>
-                STT avg: <strong>{ms(avg(c.metrics.stt_ms))}</strong>
+                STT avg: <strong>{ms(avg(c.metrics.stt_ms ?? []))}</strong>
               </div>
               <div>
-                LLM 1st sentence avg: <strong>{ms(avg(c.metrics.llm_first_sentence_ms))}</strong>
+                LLM 1st sentence avg: <strong>{ms(avg(c.metrics.llm_first_sentence_ms ?? []))}</strong>
               </div>
             </div>
           </Card>

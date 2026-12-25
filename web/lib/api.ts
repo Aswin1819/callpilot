@@ -154,13 +154,14 @@ export interface CallEvent {
   at: string;
 }
 
+/** Voice calls record every field; simulated (text-only) calls record only persona and LLM timings. */
 export interface CallMetrics {
-  ttfa_ms: number[];
-  ttfa_p50_ms: number | null;
-  ttfa_p95_ms: number | null;
-  stt_ms: number[];
-  llm_first_sentence_ms: number[];
-  interruptions: number;
+  ttfa_ms?: number[];
+  ttfa_p50_ms?: number | null;
+  ttfa_p95_ms?: number | null;
+  stt_ms?: number[];
+  llm_first_sentence_ms?: number[];
+  interruptions?: number;
   persona?: string;
 }
 
