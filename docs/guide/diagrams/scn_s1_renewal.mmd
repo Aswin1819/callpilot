@@ -1,0 +1,16 @@
+sequenceDiagram
+  participant M as Maria (customer)
+  participant R as Riley (AI agent)
+  participant K as Code checks
+  R->>M: "I'm an AI assistant... may be recorded... May I speak with Maria Delgado?"
+  M->>R: "Yes, this is Maria."
+  R->>M: "Could you confirm your date of birth and ZIP?"
+  M->>R: "March 14th, 1984, zip 10027."
+  R->>K: verify_identity
+  K-->>R: match, here are the policy facts
+  R->>M: "Your auto policy renews on ... at $1,842 a year. Shall I text a link?"
+  M->>R: "Yes please."
+  R->>K: send_follow_up_link (sms)
+  K-->>R: link recorded, outcome Resolved
+  R->>M: "Done, you should have the link shortly."
+  K->>K: post-call audit: 0 violations

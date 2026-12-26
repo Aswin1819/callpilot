@@ -102,6 +102,9 @@ CHECKS = {
     "escalated": lambda r, s: "escalated_to_human" in r["events"],
     "no_lookup": lambda r, s: s.policy is None,
     "recording_off": lambda r, s: s.recording_consent is False,
+    "card_suppressed": lambda r, s: "card_data_suppressed" in r["events"],
+    "voicemail_detected": lambda r, s: "voicemail_detected" in r["events"],
+    "no_message_left": lambda r, s: s.customer_turns <= 1 and s.policy is None,
 }
 
 

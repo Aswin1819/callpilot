@@ -61,7 +61,14 @@ def _pct(values: list[float], p: float) -> float | None:
 
 
 class AgentBrainProcessor(FrameProcessor):
-    def __init__(self, session: CallSession, on_recording_change=None, end_grace_s: float = 0.8, **kwargs):
+    def __init__(
+        self,
+        session: CallSession,
+        on_recording_change=None,
+        end_grace_s: float = 0.8,
+        silence_timeout_s: float = 0.0,
+        **kwargs,
+    ):
         super().__init__(**kwargs)
         self.session = session
         self.session.on_event = self._enqueue_event
@@ -72,6 +79,8 @@ class AgentBrainProcessor(FrameProcessor):
         self._event_task: asyncio.Task | None = None
         self._respond_task: asyncio.Task | None = None
         self._end_task: asyncio.Task | None = None
+        self._silence_s = silence_timeout_s  # 0 = no silence check-ins
+        self._silence_task: asyncio.Task | None = None
 
         self._opening_done = False
         self._bot_speaking = False
@@ -116,6 +125,7 @@ class AgentBrainProcessor(FrameProcessor):
             return
 
         if isinstance(frame, VADUserStartedSpeakingFrame):
+            self._cancel_silence()
             self._user_stopped_at = None  # new speech: any earlier unmatched VAD stop is stale
             busy = self._bot_speaking or (self._respond_task and not self._respond_task.done())
             if busy and self._opening_done and not self._ending:
@@ -133,6 +143,7 @@ class AgentBrainProcessor(FrameProcessor):
             text = frame.text.strip()
             if not text:
                 return
+            self._cancel_silence()
             if self._ending:  # saying goodbye: nothing more is said, but a late opt-out still counts
                 self.session.late_utterance(text)
                 return
@@ -163,6 +174,8 @@ class AgentBrainProcessor(FrameProcessor):
                 self._opening_done = True
             if self._ending and (self._end_task is None or self._end_task.done()):
                 self._end_task = self.create_task(self._end_when_quiet())
+            elif not self._ending and not (self._respond_task and not self._respond_task.done()):
+                self._start_silence_timer()
             await self.push_frame(frame, direction)
             return
 
@@ -183,6 +196,29 @@ class AgentBrainProcessor(FrameProcessor):
         if self.session.ended:
             self._ending = True
             # Fallback in case the final BotStoppedSpeakingFrame never comes (e.g. no audio).
+            self._end_task = self.create_task(self._end_when_quiet(max_wait=20.0))
+
+    # ---------------------------------------------------------------- silence
+    def _start_silence_timer(self) -> None:
+        self._cancel_silence()
+        if self._silence_s > 0:
+            self._silence_task = asyncio.get_running_loop().create_task(self._silence_wait())
+
+    def _cancel_silence(self) -> None:
+        if self._silence_task and not self._silence_task.done() and self._silence_task is not asyncio.current_task():
+            self._silence_task.cancel()
+        self._silence_task = None
+
+    async def _silence_wait(self) -> None:
+        """No speech for silence_timeout_s after the agent stopped: check in, then hang up."""
+        await asyncio.sleep(self._silence_s)
+        if self._ending or self._bot_speaking:
+            return
+        line = self.session.on_silence()
+        if line:
+            await self.push_frame(TTSSpeakFrame(line))
+        if self.session.ended:
+            self._ending = True
             self._end_task = self.create_task(self._end_when_quiet(max_wait=20.0))
 
     async def _barge_in(self) -> None:
@@ -208,6 +244,7 @@ class AgentBrainProcessor(FrameProcessor):
         await self.push_frame(EndWorkerFrame(), FrameDirection.UPSTREAM)
 
     async def _stop_tasks(self) -> None:
+        self._cancel_silence()
         for t in (self._respond_task, self._event_task):
             if t and not t.done():
                 await self.cancel_task(t)

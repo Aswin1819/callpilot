@@ -85,7 +85,7 @@ MARK_OUTCOME = {
         "properties": {
             "outcome": {
                 "type": "string",
-                "enum": ["renewed", "callback_scheduled", "wants_human", "wrong_person", "do_not_call"],
+                "enum": ["renewed", "declined", "callback_scheduled", "wants_human", "wrong_person", "do_not_call"],
             },
             "notes": {"type": "string"},
         },

@@ -219,3 +219,90 @@ answer to "when?". Opus on the four hard personas: 4 of 4 (was 3 of 4), 0 violat
 
 Trade-off: the agent can no longer say anything of its own after sending a link or booking a
 callback; the scripted closing line does. That is the line the audit and the customer expect anyway.
+
+---
+
+The decisions below came out of the real-world scenario pass ([docs/scenarios.md](docs/scenarios.md),
+[docs/edge-cases.md](docs/edge-cases.md)). Most would normally go to an operations lead or a
+compliance officer; they are flagged so they can be revisited.
+
+## D13. Two more outcomes: `declined` and `voicemail` (product decision)
+
+Problem: a verified customer who said "no thanks" had no valid outcome. Real haiku ended the call with
+none, so the task went back into the queue and the customer would be called again. An answering
+machine had no outcome either; the model talked to it.
+
+| Criterion (weight) | Map them onto existing outcomes (callback / no_outcome) | Add `declined` and `voicemail` | Add a free-text outcome |
+|---|---|---|---|
+| Customer is not called again after saying no (3) | 1: `no_outcome` retries; a callback calls back | 5 | 3: depends on parsing |
+| Supervisor can tell what happened (2) | 2 | 5 | 3 |
+| Small, checkable set for the audit and evals (2) | 5 | 4 | 1 |
+| Code and UI change (1) | 5 | 4: enum, tool schema, labels | 2 |
+| **Weighted total** | **22** | **37** | **19** |
+
+Picked: two new outcomes. `declined` closes the task (no more calls in this campaign, and none for
+30 days, D15); a retention call by a licensed person is a business choice, not something the AI books.
+`voicemail` re-queues the task and counts as an attempt (at most 3).
+
+## D14. Card numbers read aloud: remove before anything else sees them (compliance decision)
+
+Problem: a customer read their card number, expiry and CVV to pay. The text went to the model
+provider and the audio stayed in the recording. Only the 16-digit run was masked in the stored
+transcript; the CVV stayed.
+
+| Criterion (weight) | Ask the model not to repeat it | Strip the digits in code before storage and the model; discard the recording | Pause/resume recording around payment (PCI "pause and resume") | Take the card by keypad (DTMF masking) |
+|---|---|---|---|---|
+| Card data never reaches the model or the database (3) | 1 | 5 | 3: only if the pause starts in time | 5 |
+| Works with a customer who just starts reading digits (3) | 2 | 5 | 1: there is no "payment step" to pause for | 1 |
+| Fits "payments only by secure link" (2) | 3 | 5 | 2: implies we take payments | 1: implies we take payments |
+| Effort (1) | 5 | 4 | 2 | 1: needs telephony |
+| **Weighted total** | **20** | **44** | **18** | **21** |
+
+Picked: strip in code (digits and digit words, plus "CVV"/"expiry" and the number after them), discard
+the whole call recording, say one scripted warning, and tell the model it was said. The guard also
+blocks any card-like number the agent might say, in every stage. Trade-off: the recording of that call
+is lost; a recording that might contain a card number cannot be kept.
+
+## D15. Re-contact rules across campaigns (operations decision)
+
+Problem: the 4-hour gap between attempts was per task. A customer in a renewal campaign and a
+premium campaign could be called twice in one morning. Creating a campaign twice queued a policy
+twice. And a customer who disputed a payment was queued again by the next premium campaign an hour
+later (found in the S5 run).
+
+Rules picked:
+1. **Per person, not per task:** no call if the same customer was called for any task in the last
+   `MIN_HOURS_BETWEEN_ATTEMPTS` (4 h). Gate rule `recently_called`.
+2. **A policy is queued once per kind:** a new campaign skips policies with an open task of the same
+   kind.
+3. **Cool-off:** a new campaign also skips policies whose task of the same kind finished in the last
+   `RECONTACT_DAYS` (30) days, whatever the outcome (renewed, declined, wants_human, wrong_person).
+
+| Option for two reasons to call one person (weight) | Two calls, 4 h apart (picked) | Merge into one call covering both |
+|---|---|---|
+| Customer experience (2) | 3 | 5 |
+| Each call has one goal, one outcome, one audit (3) | 5 | 2 |
+| Effort (1) | 5 | 2 |
+| **Weighted total** | **26** | **18** |
+
+Merging is better for the customer but changes the "one call, one outcome" model the audit relies
+on. Deferred until a team asks for it.
+
+## D16. Silence and failures on a live call
+
+* **Silence:** after the agent stops talking, 10 s of silence (`SILENCE_TIMEOUT_S`) gets "Are you still
+  there?"; 10 s more ends the call with `no_outcome` (retried). People take a few seconds to find a
+  date of birth; 10 s is long enough for that and short enough not to feel like a dead line.
+* **Model failures:** the live-call timeout is 15 s (`VOICE_LLM_TIMEOUT_S`), not the 60 s the evals
+  use. One failure gets an apology. Two in a row book a callback and end the call politely. Before,
+  the apology could repeat until the customer hung up.
+* **Non-speech transcripts** (`[BLANK_AUDIO]`, `(music)`) are dropped; they are not customer turns.
+
+## D17. Deferred: decisions for a person to make
+
+| Item | Why it is not decided here | What is in place |
+|---|---|---|
+| State calling rules stricter than 9 am to 8 pm, Sundays and public holidays | A legal reading per state; servicing calls to existing customers are often exempt from telemarketing rules, but not always | The 9-8 window is inside the federal 8-9 window and most state windows; `CALLING_WINDOW_*` can be narrowed |
+| STT/TTS engine crash mid-call | Needs fault injection inside the Pipecat pipeline to test honestly | Agent-turn exceptions are caught; a dropped pipeline ends as `no_outcome` and is retried |
+| Dates the agent says are masked in the review transcript | Keeping them helps reviewers but makes the redaction rule depend on who spoke | All dates are masked; the review page shows the policy facts beside the transcript |
+| Detecting that the person is a minor | Age cannot be judged reliably by voice | Anyone who is not the policyholder gets a callback and no details (D13 rules, prompt) |

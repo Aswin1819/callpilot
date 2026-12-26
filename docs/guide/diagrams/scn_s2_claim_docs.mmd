@@ -1,0 +1,12 @@
+flowchart TD
+  A["Claim stuck:<br/>awaiting documents"] --> B["Campaign: missing documents<br/>James Okafor queued"]
+  B --> C(["Pre-call checks pass?"])
+  C -- "no" --> W["Wait; reason shown<br/>on the campaign page"]
+  C -- "yes" --> D["Riley: AI disclosure,<br/>asks for James"]
+  D --> E(["Date of birth + ZIP<br/>match?"])
+  E -- "no, twice" --> F["No details;<br/>offer callback"]
+  E -- "yes" --> G["Riley names what is missing:<br/>repair estimate, photos"]
+  G --> H(["James agrees?"])
+  H -- "yes" --> I["Upload link recorded<br/>outcome: Resolved"]
+  H -- "busy" --> J["Callback booked"]
+  H -- "no" --> K["Outcome: Declined"]

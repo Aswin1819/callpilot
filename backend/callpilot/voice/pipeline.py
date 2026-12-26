@@ -63,8 +63,12 @@ async def run_call(
 
             # Pre-warmed: the next CLI process starts while the current turn runs, and the first
             # one starts now, during the greeting. Hides most of the process start-up.
-            llm = ClaudeCodeLLM(model=s.voice_llm_model or None, prewarm=True)
+            llm = ClaudeCodeLLM(model=s.voice_llm_model or None, prewarm=True, timeout_s=s.voice_llm_timeout_s)
             llm.warm_up(tools_for(False, False), tools_for(True, False))  # before and after verification
+        elif provider == "anthropic":
+            from ..agent.llm import AnthropicLLM
+
+            llm = AnthropicLLM(timeout_s=s.voice_llm_timeout_s)
         else:
             llm = get_llm(provider)
     session = CallSession(ctx, llm, store)
@@ -89,7 +93,7 @@ async def run_call(
             chunks.append(audio)
             rec["rate"] = sample_rate
 
-    brain = AgentBrainProcessor(session, on_recording_change=on_recording_change)
+    brain = AgentBrainProcessor(session, on_recording_change=on_recording_change, silence_timeout_s=s.silence_timeout_s)
     transport = FastAPIWebsocketTransport(
         websocket,
         FastAPIWebsocketParams(

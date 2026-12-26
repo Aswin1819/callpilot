@@ -14,8 +14,26 @@ import { API_URL } from "./config";
 export type CampaignKind = "renewal_reminder" | "missing_documents" | "premium_due";
 export type CampaignStatus = "draft" | "running" | "paused" | "done";
 export type TaskStatus = "queued" | "in_progress" | "completed" | "blocked" | "exhausted" | "callback_due";
-export type GateRule = "ok" | "finished" | "dnc" | "retry_limit" | "too_soon" | "outside_hours";
-export type Outcome = "renewed" | "callback_scheduled" | "wants_human" | "wrong_person" | "do_not_call" | "no_outcome";
+export type GateRule =
+  | "ok"
+  | "finished"
+  | "campaign_inactive"
+  | "dnc"
+  | "retry_limit"
+  | "too_soon"
+  | "recently_called"
+  | "bad_timezone"
+  | "outside_hours"
+  | "busy";
+export type Outcome =
+  | "renewed"
+  | "declined"
+  | "callback_scheduled"
+  | "wants_human"
+  | "wrong_person"
+  | "do_not_call"
+  | "voicemail"
+  | "no_outcome";
 export type Severity = "info" | "warn" | "block" | "violation";
 export type Channel = "browser" | "simulated" | "twilio";
 

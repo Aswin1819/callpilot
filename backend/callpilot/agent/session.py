@@ -35,11 +35,12 @@ from .llm import LLMClient, TextDelta, ToolCall
 from .store import CallStore
 from .tools import allowed, tools_for
 
-TERMINAL_OUTCOMES = {"renewed", "callback_scheduled", "wants_human", "wrong_person", "do_not_call"}
+TERMINAL_OUTCOMES = {"renewed", "declined", "callback_scheduled", "wants_human", "wrong_person", "do_not_call"}
 _SENTENCE_END = re.compile(r"(.+?[.!?])(\s+|$)", re.DOTALL)
 LLM_ERROR_LINE = "Sorry, I'm having a technical problem on my end. Could you say that again?"
 MAX_CUSTOMER_TURNS = 16
 MAX_LLM_STEPS = 5
+MAX_LLM_ERRORS = 2  # failed model turns in a row before the agent books a callback and ends the call
 
 
 class CallSession:
@@ -66,6 +67,8 @@ class CallSession:
         self.messages: list[dict] = []
         self.last_agent_turn_id: int | None = None
         self.turn_latencies_ms: list[int] = []  # user-text-in -> first sentence out (LLM part only)
+        self.llm_errors = 0  # failed model turns in a row
+        self.silence_prompts = 0  # "are you still there?" check-ins since the customer last spoke
 
     # ------------------------------------------------------------------ helpers
     def _emit(self, type_: str, **data) -> None:
@@ -126,17 +129,26 @@ class CallSession:
 
     async def respond(self, user_text: str) -> AsyncIterator[str]:
         """Handle one customer utterance; yield what the agent says, sentence by sentence."""
-        if not user_text.strip():
+        if not user_text.strip() or spoken.is_noise(user_text):  # "[BLANK_AUDIO]", "(music)": not a turn
             return
         if self.ended:
             self.late_utterance(user_text)
             return
         t0 = time.perf_counter()
         self.customer_turns += 1
+        self.silence_prompts = 0
+        # Card digits are removed before anything is stored or sent to the model (PCI).
+        user_text, had_card = spoken.strip_card_data(user_text)
         _, clean = self.store.add_turn("customer", user_text)
         self._emit("transcript", speaker="customer", text=clean)
 
         # ---- layer 1: hard rules, in code -------------------------------------------------
+        if self.customer_turns <= 2 and not self.verified and detectors.is_voicemail(user_text):
+            # Never leave account details on a machine: hang up without a message, retry later.
+            self._event("voicemail_detected", "Answering machine detected; no message left. Retried later.")
+            self._set_outcome("voicemail", "Reached voicemail; nothing was left on the machine.")
+            return
+
         if detectors.wants_opt_out(user_text):
             self._record_opt_out("Customer asked to stop calls: detected by rule.")
             line = prompts.opt_out_line()
@@ -160,6 +172,17 @@ class CallSession:
             yield line
             return
 
+        if had_card:
+            self._event(
+                "card_data_suppressed",
+                "Customer read out card details: removed from the transcript and the model input, recording discarded.",
+                "warn",
+            )
+            self._emit("recording", enabled=False)  # a recording with card digits must not be kept
+            line = prompts.card_warning_line()
+            self._say(line, self._ms(t0))
+            yield line
+
         if self.customer_turns > MAX_CUSTOMER_TURNS:
             self._schedule_callback("later", "Call ran too long without resolution.")
             self._set_outcome("callback_scheduled", "Turn limit reached; callback scheduled.")
@@ -170,6 +193,8 @@ class CallSession:
 
         # ---- layer 2 + 3: the LLM, with gated tools and a guarded output ------------------------
         self._append_user(user_text)
+        if had_card:  # the warning is already said; without this note the model said it a second time
+            self._append_user(f'(Note: you already said: "{prompts.card_warning_line()}" Do not repeat it.)')
         first = True
         async for sentence in self._llm_turn():
             if first:
@@ -203,9 +228,16 @@ class CallSession:
                     said.append(sentence)
                     yield sentence
                 completed = True
+                self.llm_errors = 0
             except Exception as e:  # noqa: BLE001 - LLM down (network, expired login): never go silent
                 self._event("llm_error", f"{type(e).__name__}: {str(e)[:200]}", "warn")
-                line = LLM_ERROR_LINE
+                self.llm_errors += 1
+                if self.llm_errors >= MAX_LLM_ERRORS:  # don't loop on apologies: book a callback and end
+                    self._schedule_callback("later", "Technical problem on our side.")
+                    self._set_outcome("callback_scheduled", "The model failed twice in a row; callback booked.")
+                    line = prompts.technical_callback_line()
+                else:
+                    line = LLM_ERROR_LINE
                 said.append(line)
                 yield line
                 completed = True
@@ -258,6 +290,9 @@ class CallSession:
 
     # ------------------------------------------------------------------ layer 3: output guard
     def _guard(self, sentence: str) -> str:
+        if detectors.repeats_card_number(sentence):  # in every stage: never read card digits back
+            self._event("guardrail_blocked_output", "Blocked an agent sentence containing a card number.", "block")
+            return prompts.card_warning_line()
         if self.verified:
             return sentence
         leak = detectors.leaks_account_details(sentence, self.ctx.secrets())
@@ -380,6 +415,26 @@ class CallSession:
     def _transfer(self, reason: str) -> None:
         self._event("escalated_to_human", f"Transfer to {self.settings.human_queue_name}: {reason}")
         self._set_outcome("wants_human", reason)
+
+    def on_silence(self) -> str | None:
+        """The customer said nothing for a while after the agent finished speaking.
+
+        First time: check in. Second time in a row: end the call (outcome no_outcome, so the
+        task is retried later). Returns the line to speak, or None if the call is over.
+        """
+        if self.ended:
+            return None
+        self.silence_prompts += 1
+        if self.silence_prompts == 1:
+            line = prompts.still_there_line()
+        else:
+            self._event("silence_timeout", "No response after a check-in; call ended and retried later.", "warn")
+            self._set_outcome("no_outcome", "The line went silent.")
+            line = prompts.lost_you_line()
+        self._say(line)
+        self.messages.append({"role": "user", "content": "(silence)"})
+        self.messages.append({"role": "assistant", "content": line})
+        return line
 
     def mark_interrupted(self, spoken_text: str | None = None) -> None:
         """Called by the voice layer when the customer talks over the agent (barge-in)."""

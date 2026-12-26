@@ -65,6 +65,20 @@ def run(api: str, voice: str, web: str, gap_scale: float, headless: bool, screen
     if not st.check("create a renewal campaign", code == 201, camp.get("id") if code == 201 else camp):
         return {"ok": False, "steps": st.results}
     cid = camp["id"]
+    code, detail = _req("GET", f"{api}/api/campaigns/{cid}?enforce_hours=false")
+    queue = detail.get("queue", []) if code == 200 else []
+    if not any(t["customer"] == DEMO_CUSTOMER for t in queue):
+        # The demo customer already has an open renewal task in an earlier campaign (the seed's), and a policy
+        # is never queued twice. Run the call in that campaign instead.
+        st.check("a second campaign does not queue the demo customer again", True, f"{len(queue)} new tasks")
+        _, camps = _req("GET", f"{api}/api/campaigns")
+        for c in camps if isinstance(camps, list) else []:
+            if c["kind"] != "renewal_reminder" or c["id"] == cid:
+                continue
+            _, d = _req("GET", f"{api}/api/campaigns/{c['id']}?enforce_hours=false")
+            if any(t["customer"] == DEMO_CUSTOMER and t["status"] == "queued" for t in d.get("queue", [])):
+                cid = c["id"]
+                break
     code, _ = _req("POST", f"{api}/api/campaigns/{cid}/status", {"status": "running"})
     st.check("start the campaign", code == 200)
 

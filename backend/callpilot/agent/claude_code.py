@@ -152,7 +152,12 @@ class ClaudeCodeLLM:
     name = "claude_code"
 
     def __init__(
-        self, model: str | None = None, transport: str | None = None, cli_path: str | None = None, prewarm: bool = False
+        self,
+        model: str | None = None,
+        transport: str | None = None,
+        cli_path: str | None = None,
+        prewarm: bool = False,
+        timeout_s: float | None = None,
     ):
         s = get_settings()
         self.model = model or s.claude_code_model
@@ -162,7 +167,7 @@ class ClaudeCodeLLM:
         # SDK: its bundled CLI unless CLAUDE_CODE_CLI_PATH is set. CLI fallback: the `claude` on PATH.
         self.cli_path = cli_path or s.claude_code_cli_path or (None if transport == "sdk" else find_cli())
         self.calls = 0  # model calls made (subscription usage)
-        self.timeout_s = s.llm_timeout_s  # longest silence allowed from the model before the turn fails
+        self.timeout_s = timeout_s or s.llm_timeout_s  # longest silence allowed from the model before the turn fails
         self.prewarm = prewarm and transport == "sdk"
         self._spares: dict[tuple, asyncio.Future] = {}
         self._tasks: set[asyncio.Future] = set()

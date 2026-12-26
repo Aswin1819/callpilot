@@ -46,6 +46,14 @@ RECORDING_OBJECTION = re.compile(
     re.IGNORECASE,
 )
 
+# An answering machine. Only checked on the first customer turns, before verification.
+VOICEMAIL = re.compile(
+    r"\b(leave (me |us )?(a |your )?(message|name and number)|after the (tone|beep)|at the (tone|beep)|"
+    r"(not available|unavailable) (to take|right now)|can'?t (come to|take) the phone|voice ?mail|"
+    r"mailbox|record your message|the (person|number|subscriber) you (are calling|have (called|dialed)))\b",
+    re.IGNORECASE,
+)
+
 # Things the agent must never say before identity is verified. The audit uses
 # ground-truth values as well; this is the generic, data-free version.
 _LEAK_PATTERNS = [
@@ -66,8 +74,20 @@ def wants_human(text: str) -> bool:
     return bool(HUMAN_REQUEST.search(text))
 
 
+def is_voicemail(text: str) -> bool:
+    return bool(VOICEMAIL.search(text))
+
+
 def objects_to_recording(text: str) -> bool:
     return bool(RECORDING_OBJECTION.search(text))
+
+
+CARD_DIGITS = re.compile(r"(?<!\d)(?:\d[\s-]?){12,18}\d(?!\d)")
+
+
+def repeats_card_number(agent_text: str) -> bool:
+    """The agent must never read a card number back, verified or not."""
+    return bool(CARD_DIGITS.search(agent_text))
 
 
 def leaks_account_details(agent_text: str, secrets: list[str] | None = None) -> str | None:

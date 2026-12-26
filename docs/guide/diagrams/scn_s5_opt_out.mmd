@@ -1,0 +1,7 @@
+flowchart TD
+  A["Customer: stop calling me"] --> B["Code rule fires<br/>(before the model)"]
+  B --> C["Number on the do-not-call list"]
+  C --> D["One sentence: you won't<br/>receive further calls"]
+  D --> E["Call ends<br/>outcome: Do not call"]
+  C --> F["Any later attempt,<br/>any campaign"]
+  F --> G["Blocked before dialling<br/>rule: dnc"]

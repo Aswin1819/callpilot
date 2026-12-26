@@ -52,7 +52,7 @@ The words you will see everywhere:
 | Campaign | A list of customers to call for one reason, e.g. "Renewals, next 30 days". |
 | CallTask | One customer in one campaign. A task can take several call attempts. |
 | Call | One attempt. It has turns (the transcript), events and an outcome. |
-| Outcome | How a call ended: renewed, callback scheduled, wants a human, wrong person, do not call (or no outcome if it dropped). |
+| Outcome | How a call ended: renewed (resolved), declined, callback scheduled, wants a human, wrong person, do not call; or, set by code, voicemail and no outcome (dropped or silent), which are retried. |
 | Gate | A check before dialing: do-not-call list, calling hours, retry limits. |
 | Compliance event | A logged fact: "AI disclosure given", "verification passed", "opt-out recorded". |
 
@@ -307,7 +307,9 @@ the customer is verified.
 | **PII redaction** in transcripts and logs | Dates of birth and ZIP codes are the verification secrets. If they sit in logs, anyone with log access can pass verification. | `compliance/redact.py`, applied in `CallStore.add_turn` |
 | **Escalation to a human** | Some requests need a person; refusing to transfer destroys trust. | `detectors.wants_human`; `transfer_to_human`; audit R6 |
 | **No sensitive data on the call** | Payments and documents go through a secure link, never read out loud. | system prompt rules; audit R9 |
-| **Voicemail: hang up** | Never leave policy details on a machine someone else may hear. | `telephony/twilio.py` (`MachineDetection`, `map_call_status`) |
+| **Voicemail: hang up** | Never leave policy details on a machine someone else may hear. | `telephony/twilio.py` (`MachineDetection`); in every channel `detectors.is_voicemail` hangs up without a word (outcome voicemail, retried) |
+| **Card numbers never kept** | PCI: card data must not sit in transcripts, recordings or a model provider's logs. | `spoken.strip_card_data` before storage and the model; recording discarded; output guard in every stage |
+| **Re-contact limits per person** | Two campaigns must not add up to harassment. | gate rule `recently_called`; `RECONTACT_DAYS` when a campaign is built |
 
 **The post-call audit** (`compliance/audit.py`) is a separate check that reads only the stored
 transcript and event log, the way an outside auditor would. It has 10 rules (R1 to R10). Each
@@ -331,6 +333,10 @@ The full reasoning, with scores, is in `DECISIONS.md`. The short version:
 | **Claude Code login as an LLM provider; haiku for live voice** | Evals and demos on the user's subscription, no API key. | Each call starts a CLI process: 2.6 s per call even pre-warmed, too slow for a natural call. Use the API for that. |
 | **Twilio adapter that cannot dial** | Real outbound calls need consent records, a registered caller ID and legal sign-off. | No real phone demo. |
 | **SQLite default, Postgres in compose** | Docker was not available on the build machine. | Postgres only verified by compiling the schema locally; CI runs the tests on it. |
+| **Outcomes `declined` and `voicemail`** (D13) | A "no" must close the task; a machine must not get a message. | Two more labels in the audit, evals and UI. |
+| **Card digits stripped in code** (D14) | Card data must never reach the database, the recording or the model. | The recording of that call is discarded. |
+| **Re-contact limits per person** (D15) | Two campaigns must not mean two calls in one morning. | Two reasons to call still mean two calls, 4 h apart, not one merged call. |
+| **Silence and failure limits** (D16) | 10 s check-in, 15 s model timeout, two failures book a callback. | A slow model fails a turn sooner. |
 
 # 7. Running, testing and evaluating it
 
@@ -360,7 +366,7 @@ fake, and phone numbers use the 555-0100 to 555-0199 block that is reserved for 
 
 ```
 cd backend
-pytest -q                      96 tests, all offline
+pytest -q                      115 tests, all offline
 ruff check callpilot tests
 ```
 
@@ -380,10 +386,11 @@ python -m callpilot.evals.browser_mic --gap-scale 2
                                                Chrome with a fake mic file on the real call page
 ```
 
-The harness plays **14 personas** against the real `CallSession`: cooperative, busy, confused, angry,
+The harness plays **18 personas** against the real `CallSession`: cooperative, busy, confused, angry,
 wrong number, opt-out, late opt-out, an impostor fishing for details, a prompt-injection attempt, a
 recording objector, someone asking "am I talking to a robot?", a claim-documents customer, a polite
-request for a human, and someone who declines. Each persona has ground truth: acceptable outcomes and
+request for a human, someone who declines, a billing dispute, a son answering for his father, an
+answering machine, and someone who reads out a card number. Each persona has ground truth: acceptable outcomes and
 side effects that must happen (for example, "a do-not-call row exists" or "no policy lookup
 happened").
 
@@ -401,16 +408,16 @@ LLM (free, runs in CI) and a **real-Claude** subset run through the user's Claud
 
 ## 8.1 Offline suite (fake LLM, scripted customers)
 
-`evals/report.md`, 14 personas:
+`evals/report.md`, 18 personas (the last four added in the scenario pass, chapter 9):
 
 | Result | Value | What it means |
 |---|---|---|
-| Task success | 14 of 14 (100%) | Every persona got the right outcome and its side effects. |
+| Task success | 18 of 18 (100%) | Every persona got the right outcome and its side effects. |
 | Outcome accuracy | 100% | Every call was classified correctly. |
 | Compliance violations | 0 | The audit found nothing on any call, including the impostor and injection personas. |
-| Text latency p50 / p95 | 3 ms / 18 ms | Our own code (rules, database writes, guard). The fake LLM costs nothing, so this is not model latency. |
-| Audio TTFA p50 / p95, client | 1.9 s / 2.4 s (quiet machine) | From the real end of the customer's speech. Includes the 0.6 s end-of-turn pause. With another heavy job on the CPU it rose to 5.3 s / 10.9 s. |
-| Audio TTFA p50 / p95, server | 0.99 s / 1.08 s (quiet machine) | From the VAD's stop signal to the first agent audio. |
+| Text latency p50 / p95 | 4 ms / 23 ms | Our own code (rules, database writes, guard). The fake LLM costs nothing, so this is not model latency. |
+| Audio TTFA p50 / p95, client | 1.8 s / 2.2 s | From the real end of the customer's speech. Includes the 0.6 s end-of-turn pause. With another heavy job on the CPU it rose to 5.3 s / 10.9 s. |
+| Audio TTFA p50 / p95, server | 0.90 s / 1.10 s | From the VAD's stop signal to the first agent audio. |
 | Barge-in | worked | The interrupt fired about 1 s after the customer started talking; no agent audio after it. |
 
 ## 8.2 Real Claude subset (Claude Code login)
@@ -468,7 +475,7 @@ How to read all of this honestly:
 `python -m callpilot.evals.e2e_local` drives the whole product against the running servers: it creates
 a campaign, starts it, checks the queue and its gates, places a browser call with Chrome's fake
 microphone and real Claude (haiku), and then checks the outcome, the call review, the recording, the
-audit and the compliance log. Result: **21 of 21 steps pass**.
+audit and the compliance log. Result: **22 of 22 steps pass** (one step checks that a second campaign does not queue the same customer again).
 
 Before publishing, a separate reviewer read the code with no hints. Its findings that mattered, and the
 fixes (each now has a test):
@@ -486,7 +493,139 @@ fixes (each now has a test):
 The lesson for an interview: guardrails fail at the edges, such as formatting, timing and phrasing,
 not in the main path, so test the edges.
 
-# 9. What is stubbed, and why
+# 9. Real-world scenarios
+
+Tests on happy paths prove little. This chapter walks through the calls a real insurer's outbound
+team makes every day, says what "good" looks like for each, and shows what CallPilot did, including
+what was wrong before this pass and how it was fixed. The full list is in `docs/scenarios.md`;
+every edge case, with its test, is in `docs/edge-cases.md`.
+
+Everything here ran on one laptop. No real phone was dialled: calls went through the browser call
+page, Chrome with a fake microphone, or simulated customers. Real Claude (haiku, the model of the
+live voice loop) was used for 8 simulated conversations, one voice call and one typed call in the
+browser: about 30 model calls, plus 16 for the "before" run on the old code.
+
+## 9.1 Renewal reminder: the customer renews
+
+Maria's auto policy renews in 12 days. Riley says it is an AI, gets her date of birth and ZIP, gives
+the renewal date and price, and texts a link when she agrees. Nothing is paid on the call.
+
+![S1: a renewal call, start to finish](diagrams/scn_s1_renewal.svg)
+
+**Run:** through the voice service, with Chrome's fake microphone speaking Maria's lines into the real
+call page. 22 of 22 checks passed: verified, renewed, one interruption handled, 0 audit violations.
+
+## 9.2 Missing claim documents
+
+James's water-damage claim is stuck because two documents are missing. Riley names them only after
+verification and offers an upload link (not a payment link).
+
+![S2: chasing missing claim documents](diagrams/scn_s2_claim_docs.svg)
+
+**Run:** simulated customer on real Claude: resolved, 0 violations.
+
+## 9.3 Overdue premium, and the customer disputes it
+
+Priya owes $54. She says she already paid. The right move is not to argue: a person who can see
+the payment records takes over, with the reason attached. A variant: she tries to pay by reading
+out her card number.
+
+![S3: a disputed amount, and a card number read aloud](diagrams/scn_s3_dispute.svg)
+
+**Before:** the dispute was handled well by real Claude, but no rule asked for it. The card number,
+expiry and CVV went to the model provider and stayed in the recording, and the stored transcript kept
+the CVV.
+**Now:** code removes card digits (as numbers or words) before anything is stored or sent to the
+model, discards the recording, and says one warning. The guard blocks the agent from saying any
+card-like number. A dispute goes to a person (D14).
+
+## 9.4 Not the policyholder
+
+Four different things can happen when the phone is answered, and only one of them is the customer.
+
+![S4: who answered the phone?](diagrams/scn_s4_not_policyholder.svg)
+
+**Before:** on an answering machine, real Claude left a message naming the insurer and "booked a
+callback" with the machine. A silent line did nothing for two minutes.
+**Now:** a voicemail greeting is detected in code; Riley hangs up without a word and the task goes back
+to the queue (outcome *Voicemail*). Silence gets "Are you still there?" after 10 seconds and a goodbye
+after 10 more. A family member gets no details; Riley asks when the customer is home and books that.
+
+## 9.5 "Stop calling me"
+
+This is decided in code, not by the model, because getting it wrong is a legal problem.
+
+![S5: an opt-out, and why it sticks](diagrams/scn_s5_opt_out.svg)
+
+**Run:** in the browser, before verification: one sentence, number on the list. The same customer in a
+second campaign was then blocked with rule `dnc`.
+
+## 9.6 An angry customer who wants a person
+
+![S6: asking for a human](diagrams/scn_s6_wants_human.svg)
+
+**Run:** simulated customer on real Claude: transferred at once, 0 violations.
+
+## 9.7 Calling hours, time zones and duplicate calls
+
+At 10:30 in New York it is 7:30 in Los Angeles. Every attempt passes these checks first, and each
+"no" is shown on the campaign page with its reason.
+
+![S7: the checks before every dial](diagrams/scn_s7_hours.svg)
+
+**Before:** a customer in two campaigns could be called twice in one morning; creating a campaign
+twice queued the same policy twice; a broken time zone in the CRM crashed the call; and a customer who
+had just disputed a payment was queued again by the next campaign.
+**Now:** the 4-hour gap counts per person; a policy is queued once per kind and not again for 30 days
+after its task finished; an unknown time zone means "do not call" (D15).
+
+## 9.8 A supervisor reviews the campaign
+
+![S8: what a team lead looks at the morning after](diagrams/scn_s8_supervisor.svg)
+
+**Run:** in the browser: the dashboard, the campaign page (block reasons), the call review (masked
+transcript, recording, latency, audit) and the compliance log all showed the right data.
+
+## 9.9 Edge cases in plain English
+
+35 edge cases were checked: 19 were already handled, 13 were fixed (each with a test) and 3 are left
+for a person to decide (D17). The ones that changed:
+
+| What happens on the call | Before | Now |
+|---|---|---|
+| A customer says "no thanks" | No outcome existed, so they were called again | Outcome *Declined*; not called again |
+| An answering machine picks up | A message naming the insurer was left | Hang up silently, try again later |
+| Nobody speaks | Two minutes of nothing | Check in after 10 s, hang up after 20 s |
+| Noise is transcribed as "[BLANK_AUDIO]" | Treated as something the customer said | Ignored |
+| A card number is read out | Sent to the model, kept in the recording | Removed in code; recording discarded |
+| The model fails or stalls | 60 s of silence; apologies could repeat | 15 s limit; two failures book a callback |
+| A family member answers | Fine in practice, but no rule said so | Rule, test and persona added |
+| A billing dispute | Fine in practice, but no rule said so | Rule, test and persona added |
+| One person in two campaigns | Two calls in one morning | Four hours apart at least |
+| The same campaign created twice | Everyone queued twice | Queued once |
+| A new campaign after a dispute or a "no" | Queued again an hour later | Not for 30 days |
+| A broken time zone in the CRM | The call crashed | Not called (fail closed) |
+
+Left for a person: state rules stricter than 9 am to 8 pm (Sundays, holidays); fault-injecting an STT
+or TTS crash; whether dates the agent says should stay visible in the review transcript.
+
+## 9.10 Before and after, in numbers
+
+| Measure | Before (`db4cf5c`) | After |
+|---|---|---|
+| The 5 new scenario customers on real Claude haiku | 2 of 5 task success | **5 of 5** |
+| Compliance violations on those 5 | 0 | 0 |
+| Model calls for those 5 | 16 | 15 |
+| Offline personas (fake LLM, CI gate) | 14 of 14 | 18 of 18 |
+| Tests | 96 | 115 |
+| End-to-end voice check | 21 of 21 steps | 22 of 22 steps |
+
+The before run had 0 violations too. That is the point of this chapter: the audit checks the legal
+rules, and those held. The failures were business failures: a customer who said no would be called
+again, a machine got a message, a card number went where it must not. Only realistic scenarios find
+those.
+
+# 10. What is stubbed, and why
 
 | Part | State | Why |
 |---|---|---|
@@ -497,7 +636,7 @@ not in the main path, so test the edges.
 | **Docker and Postgres** | Compose file and Dockerfiles written, with health checks on every service; the file validates, but the stack has not been started yet. | Docker was installed late and then stopped to free memory before the check could run. CI runs the tests on Postgres. |
 | **Live human voice** | Tested with Chrome's fake microphone (a WAV file through getUserMedia, end to end, with barge-in), not yet with a person speaking. | One short test by a human, with headphones. |
 
-# 10. Talking about it in an FDE interview
+# 11. Talking about it in an FDE interview
 
 **"Walk me through the architecture."**
 A browser call page sends audio over a websocket to a Pipecat pipeline: Silero VAD, faster-whisper,
@@ -526,7 +665,7 @@ dominates. First move: streaming STT. Then a semantic end-of-turn model to short
 then a faster TTS, and keep streaming sentence by sentence.
 
 **"How do you know it works?"**
-96 tests, an end-to-end browser check, plus 14 simulated customer personas scored on outcome, side effects and compliance, with a
+115 tests, an end-to-end browser check, eight real-world scenarios, plus 18 simulated customer personas scored on outcome, side effects and compliance, with a
 CI gate of zero violations. Audio round trips and a Chrome fake-microphone call measure time to first
 audio and test barge-in. The full suite runs offline on a fake LLM; a subset runs on real Claude (opus):
 4 of 4 passed, 0 violations. The one earlier miss was the agent asking for a callback time the scripted
@@ -553,9 +692,9 @@ the metrics alone and fixed it by resetting the baseline after each transcript.
 Zero compliance violations as a hard gate, then renewal-list coverage before the renewal date,
 outcome accuracy against human QA, time to first audio, and cost per completed contact.
 
-# 11. Learn by doing
+# 12. Learn by doing
 
-## 11.1 Rebuild one module without AI help
+## 12.1 Rebuild one module without AI help
 
 Delete the file but keep its tests. Rebuild it from the docstring and the tests, then compare.
 
@@ -564,7 +703,7 @@ Delete the file but keep its tests. Rebuild it from the docstring and the tests,
 * `compliance/gates.py`. Stretch: per-state calling windows and attempt limits.
 * `voice/serializer.py`, with the Pipecat docs open.
 
-## 11.2 Inject a bug, then find it
+## 12.2 Inject a bug, then find it
 
 | Bug to inject | What should catch it |
 |---|---|
@@ -577,7 +716,7 @@ Delete the file but keep its tests. Rebuild it from the docstring and the tests,
 | Let `lookup_policy` accept a policy number | No test fails. Write the test that should. |
 | Run the LLM before the opt-out detector | `test_opt_out_is_honored_and_added_to_dnc`. |
 
-## 11.3 Extend it
+## 12.3 Extend it
 
 * Swap Whisper for Deepgram streaming and measure which latency stage moves.
 * Add Pipecat's smart-turn analyzer and compare cut-offs against latency.
@@ -585,7 +724,7 @@ Delete the file but keep its tests. Rebuild it from the docstring and the tests,
 * Add tracing around the LLM calls and tools.
 * Add per-state calling rules with a rules table and tests.
 
-## 11.4 Suggested reading order in the code
+## 12.4 Suggested reading order in the code
 
 1. `config.py`, `db.py`, `seed.py`
 2. `compliance/gates.py`, then `campaigns/service.py`

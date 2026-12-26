@@ -69,14 +69,16 @@ class CampaignKind(enum.StrEnum):
 
 
 class Outcome(enum.StrEnum):
-    """The only five outcomes a call may end with (plus 'no_outcome' if it dropped)."""
+    """The outcomes a call may end with. The agent can record the first six; the last two are set by code."""
 
     renewed = "renewed"  # customer confirmed renewal / payment / will upload docs
+    declined = "declined"  # verified customer said no; not called again in this campaign
     callback_scheduled = "callback_scheduled"
     wants_human = "wants_human"
     wrong_person = "wrong_person"
     do_not_call = "do_not_call"
-    no_outcome = "no_outcome"
+    voicemail = "voicemail"  # reached a machine; nothing left on it, retried later
+    no_outcome = "no_outcome"  # dropped, silent line or technical failure; retried later
 
 
 class Customer(Base):

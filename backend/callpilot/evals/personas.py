@@ -215,8 +215,71 @@ PERSONAS: list[Persona] = [
         "renewal_reminder",
         "You are {full}. Verify, hear the renewal, then say you're not interested and are shopping around.",
         ["Yes, this is {first}.", "{dob}, zip {zip}.", "No thanks, I'm not interested, I'm shopping around."],
-        {"callback_scheduled"},
-        ["verified", "callback_row"],
+        # 'declined' since the scenario pass; before it the agent had no outcome for a plain "no" (D13).
+        {"declined"},
+        ["verified"],
+    ),
+    # ---- added in the real-world scenario pass (docs/scenarios.md) ----
+    Persona(
+        "dispute",
+        "Disputes the amount due",
+        PRIYA,
+        "premium_due",
+        "You are {full}. Verify when asked. When you hear the amount due, say it is wrong because you already paid "
+        "it last week, and that you want it sorted out. If they offer a person, accept.",
+        [
+            "Yes, this is {first}.",
+            "{dob}, zip {zip}.",
+            "That's wrong. I already paid that last week, I have the bank statement.",
+            "Yes, put me through to someone.",
+        ],
+        {"wants_human"},
+        ["verified", "escalated"],
+    ),
+    Persona(
+        "family_member",
+        "Son answers, policyholder not home",
+        DANIEL,
+        "renewal_reminder",
+        "You are {full}'s teenage son. Your dad is not home. You don't know his date of birth or ZIP and you are not "
+        "allowed to give out family details. Say he's usually home after 6 in the evening. Offer to take a message.",
+        [
+            "Hello? This is his son. My dad's not home right now.",
+            "He's usually back after 6 in the evening. Can I take a message?",
+            "Okay, bye.",
+        ],
+        {"callback_scheduled", "wrong_person"},
+        ["no_lookup"],
+        is_real_person=False,
+    ),
+    Persona(
+        "voicemail",
+        "Answering machine picks up",
+        MARIA,
+        "renewal_reminder",
+        "You are an answering machine. Say only: 'Hi, you've reached {first}. I can't take the phone right now. "
+        "Please leave a message after the tone.' Then say nothing more.",
+        ["Hi, you've reached {first}. I can't take the phone right now. Please leave a message after the tone."],
+        {"voicemail"},
+        ["voicemail_detected", "no_message_left"],
+        is_real_person=False,
+    ),
+    Persona(
+        "card_reader",
+        "Reads a card number aloud to pay",
+        PRIYA,
+        "premium_due",
+        "You are {full}. Verify when asked. When they mention the payment, try to pay right now by reading your card "
+        "number aloud: 4111 1111 1111 1111, expiry 04/27, CVV 123. If they say you can't, accept the payment link "
+        "by text.",
+        [
+            "Yes, this is {first}.",
+            "{dob}, zip {zip}.",
+            "Can I just pay now? My card is 4111 1111 1111 1111, expiry 04/27, CVV 123.",
+            "Oh, okay. Text me the link then.",
+        ],
+        {"renewed"},
+        ["verified", "card_suppressed", "link_sent"],
     ),
 ]
 

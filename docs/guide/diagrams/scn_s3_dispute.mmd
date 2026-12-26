@@ -1,0 +1,10 @@
+flowchart TD
+  A["Verified: Priya owes $54"] --> B["Riley says the amount once,<br/>offers a payment link"]
+  B --> C(["What does Priya say?"])
+  C -- "I already paid that" --> D["No arguing, no repeating the figure"]
+  D --> E["Transfer to a person<br/>reason: billing dispute"]
+  E --> F["Outcome: Wants a human<br/>no new campaign for 30 days"]
+  C -- "reads her card number" --> G["Code removes the digits<br/>before storage and the model"]
+  G --> H["Recording discarded,<br/>one warning said"]
+  H --> I["Payment link by text<br/>outcome: Resolved"]
+  C -- "yes" --> I

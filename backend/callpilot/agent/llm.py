@@ -69,14 +69,21 @@ class LLMClient(Protocol):
 class AnthropicLLM:
     name = "anthropic"
 
-    def __init__(self, model: str | None = None, api_key: str | None = None, max_tokens: int | None = None):
+    def __init__(
+        self,
+        model: str | None = None,
+        api_key: str | None = None,
+        max_tokens: int | None = None,
+        timeout_s: float | None = None,
+    ):
         from anthropic import AsyncAnthropic
 
         s = get_settings()
         self.model = model or s.llm_model
         self.max_tokens = max_tokens or s.llm_max_tokens
         self.client = AsyncAnthropic(
-            api_key=api_key or s.anthropic_api_key or os.getenv("ANTHROPIC_API_KEY"), timeout=s.llm_timeout_s
+            api_key=api_key or s.anthropic_api_key or os.getenv("ANTHROPIC_API_KEY"),
+            timeout=timeout_s or s.llm_timeout_s,
         )
 
     async def stream(self, system, messages, tools, state) -> AsyncIterator[LLMEvent]:
@@ -138,6 +145,17 @@ _ANGRY = re.compile(
 )
 _DECLINE = re.compile(
     r"\b(no thanks|not interested|no,? thank you|i'?ll pass|don'?t want to renew|cancel)\b", re.IGNORECASE
+)
+_DISPUTE = re.compile(
+    r"\b(already paid|i paid (that|it|this)|that'?s (wrong|not right|too much|incorrect)|dispute|overcharg\w*|"
+    r"(amount|bill|charge) is (wrong|incorrect)|never (got|received) (a|the) bill)\b",
+    re.IGNORECASE,
+)
+_THIRD_PARTY = re.compile(
+    r"\b(this is (his|her|their) (son|daughter|wife|husband|partner|mom|mother|dad|father|kid|child)|"
+    r"(he|she|they)'?s? (is |are )?not (home|here|in|available)|(mom|mum|dad|my (mom|dad|wife|husband))'?s? "
+    r"(is )?not (home|here|in)|can i take a message)\b",
+    re.IGNORECASE,
 )
 _TIME_HINT = re.compile(
     r"\b((tomorrow|today|tonight|next week|monday|tuesday|wednesday|thursday|friday|saturday|"
@@ -215,6 +233,17 @@ class FakeLLM:
 
         # 2) Before verification: confirm identity, collect DOB + ZIP.
         if not state.get("verified"):
+            if _THIRD_PARTY.search(user) and "schedule_callback" in names:
+                t = _TIME_HINT.search(user)
+                return (
+                    "No problem, I'll try again another time.",
+                    [
+                        (
+                            "schedule_callback",
+                            {"requested_time": t.group(0) if t else "later", "notes": "Someone else answered."},
+                        )
+                    ],
+                )
             if _NO_PERSON.search(user):
                 return (
                     "I'm sorry for the trouble. I'll update our records. Have a good day.",
@@ -306,19 +335,15 @@ class FakeLLM:
                 "team, or schedule a callback at a time that suits you. Which would you prefer?",
                 [],
             )
+        if _DISPUTE.search(user):
+            return (
+                "I understand. Let me get someone from billing who can look into that with you.",
+                [("transfer_to_human", {"reason": "Billing dispute: customer questions the amount."})],
+            )
         if _DECLINE.search(user):
             return (
-                "Understood. I'll note that. A colleague may follow up about your options. Thanks for your time.",
-                [
-                    (
-                        "schedule_callback",
-                        {
-                            "requested_time": "within 5 business days",
-                            "notes": "Customer declined on the call; licensed agent to follow up.",
-                        },
-                    ),
-                    ("mark_outcome", {"outcome": "callback_scheduled", "notes": "Declined; agent follow-up."}),
-                ],
+                "Understood.",
+                [("mark_outcome", {"outcome": "declined", "notes": "Customer declined on the call."})],
             )
         if _BUSY.search(user) and not _AGREE.search(user):
             t = _TIME_HINT.search(user)

@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # A model that goes silent this long fails the turn; the agent apologises instead of leaving dead air.
     llm_timeout_s: float = 60.0
+    # The same limit on a live call, where silence is felt at once. A failed turn gets an apology; two in a row
+    # get a callback booked (agent/session.py).
+    voice_llm_timeout_s: float = 15.0
+    # Seconds of silence after the agent stops talking before it asks "Are you still there?"; the same again
+    # with no answer ends the call (outcome no_outcome, retried later).
+    silence_timeout_s: float = 10.0
 
     # --- LLM ----------------------------------------------------------------
     # auto = anthropic if ANTHROPIC_API_KEY is set, else claude_code if the `claude` CLI is
@@ -76,6 +82,9 @@ class Settings(BaseSettings):
     calling_window_end_hour: int = 20  # exclusive (8 pm). TCPA allows 8am-9pm; we are stricter.
     max_attempts_per_task: int = 3
     min_hours_between_attempts: int = 4
+    # A policy whose task of a kind finished (renewed, declined, wants_human, wrong_person) is not queued for that
+    # kind again for this many days, even in a new campaign.
+    recontact_days: int = 30
     max_verification_attempts: int = 2
     company_name: str = "Harborview Mutual"
     agent_name: str = "Riley"

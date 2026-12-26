@@ -1,0 +1,11 @@
+sequenceDiagram
+  participant D as Daniel (customer)
+  participant R as Riley (AI agent)
+  participant H as Service desk
+  D->>R: "Ugh, another robot call."
+  R->>D: "Sorry for the bother, this will only take a minute..."
+  D->>R: "I want to speak to a real person, now."
+  Note over R: code detects the request:<br/>transfer at once
+  R->>D: "I'll connect you now. They'll have the notes."
+  R->>H: transfer with the reason
+  Note over H: outcome: Wants a human

@@ -12,40 +12,48 @@ export const KIND_LABEL: Record<CampaignKind, string> = {
 
 export const OUTCOME_LABEL: Record<Outcome, string> = {
   renewed: "Resolved",
+  declined: "Declined",
   callback_scheduled: "Callback scheduled",
   wants_human: "Wants a human",
   wrong_person: "Wrong person",
   do_not_call: "Do not call",
+  voicemail: "Voicemail",
   no_outcome: "No outcome",
 };
 
 /** Longer explanation, used as a tooltip. "renewed" covers renew / pay / upload. */
 export const OUTCOME_HELP: Record<Outcome, string> = {
   renewed: "Resolved: renewed, agreed to pay, or will upload documents",
+  declined: "Verified customer said no; not called again in this campaign",
   callback_scheduled: "Customer asked to be called back later",
   wants_human: "Escalated to a human agent",
   wrong_person: "Reached someone other than the policyholder",
   do_not_call: "Customer opted out; number added to DNC",
-  no_outcome: "Call ended without a result",
+  voicemail: "Reached voicemail; nothing left on the machine, retried later",
+  no_outcome: "Call dropped, went silent or failed; retried later",
 };
 
 export const OUTCOME_CLASS: Record<Outcome, string> = {
   renewed: "bg-success-soft text-success-soft-foreground ring-success/30",
+  declined: "bg-primary-soft text-primary-soft-foreground ring-primary/30",
   callback_scheduled: "bg-info-soft text-info-soft-foreground ring-info/30",
   wants_human:
     "bg-violet-100 dark:bg-violet-950 text-violet-800 dark:text-violet-300 ring-violet-300 dark:ring-violet-800",
   wrong_person: "bg-warning-soft text-warning-soft-foreground ring-warning/30",
   do_not_call: "bg-danger-soft text-danger-soft-foreground ring-danger/30",
+  voicemail: "bg-muted text-muted-foreground ring-border",
   no_outcome: "bg-muted text-foreground ring-border",
 };
 
 /** Solid colours for stacked progress bars. */
 export const OUTCOME_BAR: Record<Outcome, string> = {
   renewed: "bg-success",
+  declined: "bg-primary",
   callback_scheduled: "bg-info",
   wants_human: "bg-violet-500",
   wrong_person: "bg-warning",
   do_not_call: "bg-danger",
+  voicemail: "bg-muted-foreground",
   no_outcome: "bg-subtle-foreground",
 };
 

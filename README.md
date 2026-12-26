@@ -44,8 +44,9 @@ code, and measures both whether the calls succeed and whether they stay complian
   (60 customers, policies, claims).
 * **Dashboard** (`web/`, Next.js): campaigns and queue with live gate status, the browser call page
   (mic, simulated customer audio, or typing), call review with recording, and the compliance log.
-* **Evals** (`backend/callpilot/evals/`, `evals/`): 14 simulated customer personas (busy, confused,
-  angry, wrong person, opt-out, social engineering, prompt injection...), played by Claude or by
+* **Evals** (`backend/callpilot/evals/`, `evals/`): 18 simulated customer personas (busy, confused,
+  angry, wrong person, opt-out, social engineering, prompt injection, billing dispute, a family member
+  answering, voicemail, a card number read aloud...), played by Claude or by
   scripts offline; audio round trips and a barge-in test; promptfoo config; CI gate requiring
   **0 compliance violations**. Latest results: [`evals/report.md`](evals/report.md).
 * **Telephony adapter** (`backend/callpilot/telephony/twilio.py`): TwiML, Media Streams via
@@ -58,15 +59,16 @@ a Windows laptop CPU with local Whisper and Piper.
 
 | Run | LLM | Result |
 |---|---|---|
-| End to end in the browser: campaign, queue and gates, call (Chrome with a fake microphone), outcome, review, compliance log (`python -m callpilot.evals.e2e_local`) | Claude haiku via Claude Code login | 21 of 21 steps pass; customer verified, renewed, barge-in handled, 0 audit violations |
-| 14 simulated customer personas (CI gate) | offline fake LLM | 14 of 14 task success, 100% outcome accuracy, 0 compliance violations |
+| End to end in the browser: campaign, queue and gates, call (Chrome with a fake microphone), outcome, review, compliance log (`python -m callpilot.evals.e2e_local`) | Claude haiku via Claude Code login | 22 of 22 steps pass; customer verified, renewed, barge-in handled, 0 audit violations |
+| 18 simulated customer personas (CI gate) | offline fake LLM | 18 of 18 task success, 100% outcome accuracy, 0 compliance violations |
+| 8 real-world scenarios ([docs/scenarios.md](docs/scenarios.md)): renewal, claim documents, disputed premium, card read aloud, family member, voicemail, opt-out, wants a human, calling hours, supervisor review | Claude haiku via Claude Code login, voice service, browser | all pass; the 5 new scenario personas went from 2 of 5 to **5 of 5**. 35 edge cases: 13 fixed with tests, 3 left as decisions ([docs/edge-cases.md](docs/edge-cases.md)) |
 | 4 hard personas (cooperative, impostor, prompt injection, opt-out) | Claude opus via Claude Code login | 4 of 4 task success, **0 compliance violations**; the impostor and the injection got no account data |
 
 **Latency** (time to first audio, from the end of the customer's speech):
 
 | Setup | Per turn |
 |---|---|
-| Offline fake LLM, quiet machine (server-measured) | p50 0.99 s, p95 1.08 s |
+| Offline fake LLM (server-measured) | p50 0.90 s, p95 1.10 s |
 | Claude haiku through the Claude Code login, pre-warmed as in the voice loop, LLM part only (`python -m callpilot.evals.latency`) | first sentence p50 2.2 s, p95 2.8 s (was 4.1 s / 6.6 s before the verification turn stopped chaining model calls) |
 
 Speech-to-text took 0.7-0.9 s per turn. Every call through the Claude Code login starts a CLI process,
@@ -157,12 +159,15 @@ to 3.6 s (sonnet). That is fine for evals and demos, but too slow for a natural 
 | `ALLOW_HOURS_OVERRIDE` | `true` | `false`: the call page can no longer skip the calling-hours check |
 | `LOG_LEVEL` | `INFO` | `DEBUG` adds Pipecat's per-frame lines, which contain raw speech (PII) |
 | `LLM_TIMEOUT_S` | `60` | seconds of model silence before a turn fails with a spoken apology |
+| `VOICE_LLM_TIMEOUT_S` | `15` | the same on a live call; two failures in a row book a callback and end the call |
+| `SILENCE_TIMEOUT_S` | `10` | silence before "Are you still there?"; the same again ends the call (retried) |
+| `RECONTACT_DAYS` | `30` | a policy whose task of a kind finished is not queued for that kind again for this long |
 
 ## Tests and evals
 
 ```bash
 cd backend
-pytest -q                                   # 96 tests, offline; real-audio test runs if models exist
+pytest -q                                   # 115 tests, offline; real-audio test runs if models exist
 ruff check callpilot tests && ruff format --check callpilot tests
 python -m callpilot.evals.run               # persona evals + gate -> evals/report.md
 python -m callpilot.evals.run --audio       # + audio round trips and barge-in through a private voice server

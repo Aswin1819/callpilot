@@ -27,7 +27,8 @@ def test_campaign_queue_shows_gate_per_task():
 def test_create_campaign_validates_kind():
     assert client.post("/api/campaigns", json={"name": "x", "kind": "nope"}).status_code == 400
     r = client.post("/api/campaigns", json={"name": "Renewals Q1", "kind": "renewal_reminder"})
-    assert r.status_code == 201 and r.json()["tasks"] > 0
+    # The seeded renewal campaign already has an open task for every eligible policy, so none is queued twice.
+    assert r.status_code == 201 and r.json()["tasks"] == 0
 
 
 async def test_call_detail_after_conversation():

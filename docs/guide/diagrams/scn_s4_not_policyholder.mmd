@@ -1,0 +1,7 @@
+flowchart TD
+  A["Someone picks up,<br/>but not the customer"] --> B(["Who is it?"])
+  B -- "family member<br/>or child" --> D["No verification,<br/>no message;<br/>book a callback for<br/>when they are home"]
+  B -- "wrong<br/>number" --> F["Apologise, end<br/>Wrong person"]
+  B -- "answering<br/>machine" --> G["Say nothing,<br/>hang up<br/>Voicemail, retried"]
+  B -- "silence" --> I["10 s: Are you<br/>still there?"]
+  I -- "still silent<br/>10 s more" --> K["Goodbye<br/>No outcome, retried"]

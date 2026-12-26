@@ -118,7 +118,8 @@ def stats() -> dict:
             select(func.count()).select_from(ComplianceEvent).where(ComplianceEvent.kind.like("blocked_%"))
         )
         resolved = sum(
-            outcomes[k] for k in ("renewed", "callback_scheduled", "wants_human", "wrong_person", "do_not_call")
+            outcomes[k]
+            for k in ("renewed", "declined", "callback_scheduled", "wants_human", "wrong_person", "do_not_call")
         )
         return {
             "calls": len(calls),

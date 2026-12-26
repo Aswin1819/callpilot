@@ -1,0 +1,12 @@
+flowchart TD
+  A["Campaign runner picks the next task"] --> B(["On the do-not-call list?"])
+  B -- "no" --> C(["3 attempts used, or tried under 4 h ago?"])
+  C -- "no" --> D(["Same person called for another<br/>campaign under 4 h ago?"])
+  D -- "no" --> E(["Time zone known?"])
+  E -- "yes" --> F(["9:00-20:00 in the customer's time zone?"])
+  F -- "yes" --> G["Dial (browser or simulated)"]
+  B -- "yes" --> X1["Blocked: dnc"]
+  C -- "yes" --> X2["Wait, or exhausted"]
+  D -- "yes" --> X3["Blocked: recently called"]
+  E -- "no" --> X4["Blocked: bad timezone"]
+  F -- "no" --> X5["Later (07:30 in Los Angeles)"]

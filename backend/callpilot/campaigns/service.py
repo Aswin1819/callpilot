@@ -24,6 +24,7 @@ from ..compliance.gates import GateDecision, check_can_call
 from ..db import Call, CallTask, Campaign, Claim, ComplianceEvent, Policy, session, utcnow
 
 KINDS = ("renewal_reminder", "missing_documents", "premium_due")
+OPEN_STATUSES = ("queued", "in_progress", "callback_due")
 
 
 def eligible_policies(s: Session, kind: str, today: date | None = None) -> list[tuple[Policy, Claim | None]]:
@@ -48,7 +49,17 @@ def create_campaign(s: Session, name: str, kind: str) -> Campaign:
     camp = Campaign(name=name, kind=kind, status="draft")
     s.add(camp)
     s.flush()
+    # Not queued again: a policy with an open task of this kind (another campaign), or one whose task of this
+    # kind finished recently (they renewed, declined, disputed it with a person...). See DECISIONS.md D15.
+    from ..config import get_settings
+
+    since = utcnow() - timedelta(days=get_settings().recontact_days)
+    same_kind = select(CallTask.policy_id).join(Campaign).where(Campaign.kind == kind, Campaign.id != camp.id)
+    open_ids = set(s.scalars(same_kind.where(CallTask.status.in_(OPEN_STATUSES))))
+    open_ids |= set(s.scalars(same_kind.where(CallTask.status == "completed", CallTask.last_attempt_at > since)))
     for policy, claim in eligible_policies(s, kind):
+        if policy.id in open_ids:
+            continue
         s.add(
             CallTask(
                 campaign_id=camp.id,
@@ -125,13 +136,14 @@ def finish_call(call_id: int, outcome: str, notes: str | None, metrics: dict | N
             call.metrics = {**(call.metrics or {}), **metrics}
         task = call.task
         task.outcome = outcome
-        if outcome in ("renewed", "wrong_person", "wants_human"):
+        if outcome in ("renewed", "declined", "wrong_person", "wants_human"):
             task.status = "completed"
         elif outcome == "do_not_call":
             task.status = "blocked"
             task.blocked_reason = "Customer opted out on the call."
         elif outcome == "callback_scheduled":
             task.status = "callback_due"
+        # voicemail / no_outcome (dropped, silent line): retry later if attempts remain
         else:  # dropped / no outcome: retry later if attempts remain
             from ..config import get_settings
 

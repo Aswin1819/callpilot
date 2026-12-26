@@ -200,3 +200,32 @@ def find_zip(text: str) -> str | None:
     if m:
         return "".join(m.groups())
     return None
+
+
+# A card number read aloud: 13-19 digits, spoken as digits or digit words, with any spacing.
+_CARD_RUN = re.compile(r"(?<!\d)(?:\d[\s,.-]*){12,18}\d(?!\d)")
+# The other half of a card: "the CVV is 1 2 3", "expires 04/27".
+_CARD_EXTRA = re.compile(r"\b(cvv|cvc|security code|expir\w*|exp\.?)\b\D{0,15}\d(?:[\d\s/.-]{0,8}\d)?", re.IGNORECASE)
+
+
+def strip_card_data(text: str) -> tuple[str, bool]:
+    """Remove a spoken card number (and CVV / expiry next to it). Returns (clean_text, found).
+
+    Runs on the raw STT text, before it is stored or sent to the model, so card digits never
+    reach the database, the logs or the LLM provider.
+    """
+    t = _words_to_digits(text)
+    if not _CARD_RUN.search(t):
+        return text, False
+    t = _CARD_RUN.sub("[card number removed]", t)
+    t = _CARD_EXTRA.sub(r"\1 [removed]", t)
+    return t, True
+
+
+# What Whisper writes for non-speech: "[BLANK_AUDIO]", "(upbeat music)", "*cough*", "♪♪", "...".
+_NOISE = re.compile(r"^\s*(?:[\[(*♪][^\])*♪]*[\])*♪]?\s*)+$|^[\W_]*$")
+
+
+def is_noise(text: str) -> bool:
+    """True if a transcript has no words in it, only a non-speech tag or punctuation."""
+    return bool(_NOISE.match(text))
