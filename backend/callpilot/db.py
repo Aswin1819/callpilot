@@ -17,9 +17,10 @@ The tables mirror what a small insurance agency's CRM would hold:
 from __future__ import annotations
 
 import enum
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import (
     JSON,
@@ -37,9 +38,24 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, rela
 
 from .config import get_settings
 
+_last_now: datetime | None = None
+_now_lock = threading.Lock()
+
 
 def utcnow() -> datetime:
-    return datetime.now(UTC).replace(tzinfo=None)  # stored naive-UTC everywhere
+    """Naive UTC (stored that way everywhere), strictly increasing within this process.
+
+    The Windows clock can tick only every ~15 ms, so a tool's event and the turn spoken right after it
+    could share a timestamp, and the audit, which orders turns and events by time, could then read them
+    in the wrong order. Nudging ties forward by a microsecond keeps the real order.
+    """
+    global _last_now
+    with _now_lock:
+        now = datetime.now(UTC).replace(tzinfo=None)
+        if _last_now is not None and now <= _last_now:
+            now = _last_now + timedelta(microseconds=1)
+        _last_now = now
+        return now
 
 
 class Base(DeclarativeBase):

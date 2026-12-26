@@ -227,6 +227,12 @@ class CallSession:
 
             # Execute tools. This block has no awaits, so a barge-in cannot cut it in half:
             # the assistant tool_use message and its tool_result always land together.
+            if not text and _step == 0 and calls[0].name in prompts.HOLD_TOOLS:
+                # The model went straight to a tool: say something now rather than leave silence
+                # for the length of the next model call.
+                text = prompts.hold_line(calls[0].name)
+                self._say(text, self._ms(t0))
+                yield text
             blocks = ([{"type": "text", "text": text}] if text else []) + [
                 {"type": "tool_use", "id": c.id, "name": c.name, "input": c.input} for c in calls
             ]
@@ -292,7 +298,9 @@ class CallSession:
             self._event("verification_passed", "Date of birth and ZIP matched the record.")
             self.store.update_call(verified=True)
             self._set_stage("verified")
-            return "verified: true. You may now call lookup_policy."
+            # Looking the policy up is always the next step, so do it here instead of spending a
+            # model round trip (2 s or more) on asking for it.
+            return "verified: true. Policy details, now safe to share: " + self._tool_lookup_policy()
         self._event("verification_failed", f"Attempt {self.verification_attempts}: details did not match.", "warn")
         if left <= 0:
             self.verification_failed = True
@@ -307,16 +315,22 @@ class CallSession:
 
     def _tool_schedule_callback(self, requested_time: str = "later", notes: str = "") -> str:
         self._schedule_callback(requested_time, notes)
-        return f"callback_scheduled for '{requested_time}'. Now call mark_outcome."
+        # Booking a callback is the outcome; recording it here saves a model round trip for mark_outcome.
+        self._set_outcome("callback_scheduled", notes or f"Callback requested for {requested_time}.")
+        return f"callback_scheduled for '{requested_time}'. outcome_recorded; the call is ending."
 
     def _schedule_callback(self, requested_time: str, notes: str) -> None:
         self.store.add_callback(self.ctx.customer_id, requested_time)
         self._event("callback_scheduled", f"Requested time: {requested_time}. {notes}".strip())
 
     def _tool_send_follow_up_link(self, kind: str = "renewal_link", channel: str = "sms") -> str:
+        if channel not in ("sms", "email"):
+            channel = "sms"
         url = self.store.add_follow_up(kind, channel)
         self._event("follow_up_link_stubbed", f"{kind} by {channel} recorded (not actually sent): {url}")
-        return f"link_sent (stub) via {channel}."
+        # The link is only sent once the customer agreed, which is what "renewed" records.
+        self._set_outcome("renewed", f"Customer agreed; {kind} sent by {channel}.")
+        return f"link_sent (stub) via {channel}. outcome_recorded; the call is ending."
 
     def _tool_transfer_to_human(self, reason: str = "") -> str:
         self._transfer(reason or "Agent escalated.")

@@ -38,7 +38,7 @@ LOOKUP_POLICY = {
 SCHEDULE_CALLBACK = {
     "name": "schedule_callback",
     "description": "Book a callback. Use the customer's words for the time; if they gave none, use 'later'. Do not ask "
-    "for a time.",
+    "for a time. Records the outcome and ends the call.",
     "input_schema": {
         "type": "object",
         "properties": {
@@ -55,14 +55,14 @@ SCHEDULE_CALLBACK = {
 SEND_FOLLOW_UP_LINK = {
     "name": "send_follow_up_link",
     "description": "Send a secure link to the customer's phone (sms) or email on file. The link handles renewal, "
-    "document upload or payment; never collect those details on the call.",
+    "document upload or payment; never collect those details on the call. Records the outcome and ends the call.",
     "input_schema": {
         "type": "object",
         "properties": {
             "kind": {"type": "string", "enum": ["renewal_link", "upload_link", "payment_link"]},
-            "channel": {"type": "string", "enum": ["sms", "email"]},
+            "channel": {"type": "string", "enum": ["sms", "email"], "description": "sms unless they asked for email."},
         },
-        "required": ["kind", "channel"],
+        "required": ["kind"],
     },
 }
 

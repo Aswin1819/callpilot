@@ -209,7 +209,7 @@ class FakeLLM:
 
         # 1) React to tool results we asked for on the previous step.
         if results:
-            if any("verified: true" in str(r.get("content", "")) for r in results):
+            if any("verified: true" in str(r.get("content", "")) for r in results) and not state.get("policy"):
                 return "", [("lookup_policy", {})]  # verified: fetch the facts before speaking
             return self._after_tools(results, state), []
 

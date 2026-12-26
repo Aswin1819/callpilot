@@ -148,3 +148,63 @@ async def test_recording_stopped_line_is_in_the_transcript():
         agent_lines = [t.text for t in s.query(Turn).filter_by(call_id=sess.ctx.call_id, speaker="agent")]
     assert any("record" in line.lower() for line in agent_lines[1:]), agent_lines
     assert out
+
+
+# ---- fewer model round trips per turn (latency) -------------------------------------------
+
+
+async def test_verification_returns_the_policy_in_the_same_step():
+    """No separate lookup_policy round trip after verifying."""
+    s = open_call()
+    out = s.execute_tool("verify_identity", {"date_of_birth": "1984-03-14", "zip_code": "10027"})
+    assert out.startswith("verified: true") and "policy_number" in out
+    assert s.policy is not None
+
+
+async def test_link_and_callback_record_their_own_outcome():
+    s = open_call()
+    s.execute_tool("verify_identity", {"date_of_birth": "1984-03-14", "zip_code": "10027"})
+    s.execute_tool("send_follow_up_link", {"kind": "renewal_link"})  # channel defaults to sms
+    assert s.outcome == "renewed" and s.ended
+    close(s)
+    with session() as db:
+        assert db.query(FollowUp).filter_by(call_id=s.ctx.call_id).one().channel == "sms"
+
+    s = open_call("James Okafor", "missing_documents")
+    s.execute_tool("schedule_callback", {"requested_time": "later"})
+    assert s.outcome == "callback_scheduled" and s.ended
+    close(s)
+    with session() as db:
+        assert db.query(Callback).filter_by(call_id=s.ctx.call_id).one().requested_time == "later"
+
+
+async def test_silent_tool_call_gets_a_hold_line_at_once():
+    """If the model goes straight to verify_identity, the caller hears something before the next model call."""
+    from callpilot.agent.llm import Done, TextDelta, ToolCall
+
+    class SilentThenSpeaks:
+        name = "silent"
+
+        def __init__(self):
+            self.n = 0
+
+        async def stream(self, system, messages, tools, state):
+            self.n += 1
+            if self.n == 1:
+                yield ToolCall("t1", "verify_identity", {"date_of_birth": "1984-03-14", "zip_code": "10027"})
+                yield Done("tool_use")
+            else:
+                yield TextDelta("You're verified.")
+                yield Done("end_turn")
+
+    s = open_call(llm=SilentThenSpeaks())
+    said = [x async for x in s.respond("March 14th 1984, zip 10027")]
+    assert said[0] == "Thanks, let me check that." and said[-1] == "You're verified."
+    assert s.messages[-3]["content"][0] == {"type": "text", "text": "Thanks, let me check that."}
+
+
+def test_timestamps_never_tie():
+    from callpilot.db import utcnow
+
+    stamps = [utcnow() for _ in range(1000)]
+    assert all(a < b for a, b in zip(stamps, stamps[1:], strict=False))

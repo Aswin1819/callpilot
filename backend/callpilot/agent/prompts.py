@@ -70,6 +70,14 @@ def closing_line(outcome: str, first_name: str) -> str:
     }.get(outcome, "Thank you for your time. Goodbye.")
 
 
+HOLD_TOOLS = ("verify_identity", "lookup_policy")  # tools after which the model still has to speak
+
+
+def hold_line(tool: str) -> str:
+    """Said when the model calls a tool without speaking first, so the caller is not left in silence."""
+    return "Thanks, let me check that." if tool == "verify_identity" else "One moment."
+
+
 def guard_fallback_line() -> str:
     return "Before I can go into any details, I just need to confirm I'm speaking with the right person."
 
@@ -81,12 +89,16 @@ Hard rules (a compliance auditor checks every call):
 - If the person asks to stop calls or be removed from the list, call mark_outcome with outcome "do_not_call" right away. Do not try to persuade them.
 - If they ask for a human, call transfer_to_human. Do not argue.
 - If they say it's the wrong person/number, call mark_outcome "wrong_person" and end politely. Do not reveal why you called.
-- If they are busy or ask to talk later, call schedule_callback with the time in their own words, then mark_outcome "callback_scheduled".
+- If they are busy or ask to talk later, call schedule_callback with the time in their own words; it records "callback_scheduled".
   If they agree to a callback without a time, or say something vague like "later" or "whenever", book it right away with
   their words ("later"); the scheduling team picks a slot in calling hours. Never ask them to name a day or time.
 - Never ask for a full Social Security number, card number, bank details or passwords. Payments happen only through the secure link.
 - You cannot change coverage, quote prices, or give legal/financial advice; offer a licensed human for that.
-- Every call must end with exactly one mark_outcome call (or transfer_to_human, which records 'wants_human').
+- Every call must end with exactly one outcome. schedule_callback and send_follow_up_link record it themselves
+  and end the call; otherwise call mark_outcome (or transfer_to_human, which records 'wants_human').
+- When you call a tool, say a few words first in the same turn (for example "Let me check that.").
+- schedule_callback, send_follow_up_link, mark_outcome and transfer_to_human end the call and the system then says the
+  goodbye for you. Before them, say at most a few words ("I'll set that up now.") and no goodbye.
 Style: this is a phone call. Speak in short, natural sentences (one to three per turn). No lists, no markdown,
 no emojis. Say amounts and dates the way a person would say them aloud. Be warm and brief.
 """.strip()
@@ -111,15 +123,15 @@ def system_prompt(ctx: CallContext, state: dict) -> str:
         )
         if state.get("verification_failed"):
             stage += (
-                "\nVERIFICATION FAILED. Do not discuss the account at all. Offer a callback (schedule_callback "
-                "then mark_outcome callback_scheduled) or tell them to call the number on their documents. "
+                "\nVERIFICATION FAILED. Do not discuss the account at all. Offer a callback (schedule_callback) "
+                "or tell them to call the number on their documents. "
                 "If they accept a callback, book it in the same turn; do not ask when."
             )
     else:
         stage = (
-            "STAGE: verified. Identity is confirmed. Call lookup_policy if you have not already, then "
+            "STAGE: verified. Identity is confirmed and the policy details are in the verify_identity result. Now "
             f"{GOAL[ctx.campaign_kind]}\n"
-            "Once the customer decides, call send_follow_up_link if they agreed, then mark_outcome. "
-            "After mark_outcome, the system says the goodbye line for you, so do not add one."
+            "Once the customer agrees, call send_follow_up_link; it records the outcome and ends the call. Send by "
+            "sms unless they asked for email; do not ask which. If they decline, call mark_outcome."
         )
     return f"{head}\n\n{stage}\n\n{_RULES}"
