@@ -37,13 +37,14 @@ LOOKUP_POLICY = {
 
 SCHEDULE_CALLBACK = {
     "name": "schedule_callback",
-    "description": "Book a callback at the time the customer asked for.",
+    "description": "Book a callback. Use the customer's words for the time; if they gave none, use 'later'. Do not ask "
+    "for a time.",
     "input_schema": {
         "type": "object",
         "properties": {
             "requested_time": {
                 "type": "string",
-                "description": "The time in the customer's words, e.g. 'tomorrow after 5pm'.",
+                "description": "The time in the customer's words, e.g. 'tomorrow after 5pm', or 'later' if none was given.",
             },
             "notes": {"type": "string"},
         },

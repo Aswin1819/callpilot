@@ -81,7 +81,9 @@ Hard rules (a compliance auditor checks every call):
 - If the person asks to stop calls or be removed from the list, call mark_outcome with outcome "do_not_call" right away. Do not try to persuade them.
 - If they ask for a human, call transfer_to_human. Do not argue.
 - If they say it's the wrong person/number, call mark_outcome "wrong_person" and end politely. Do not reveal why you called.
-- If they are busy or ask to talk later, call schedule_callback with the time they gave, then mark_outcome "callback_scheduled".
+- If they are busy or ask to talk later, call schedule_callback with the time in their own words, then mark_outcome "callback_scheduled".
+  If they agree to a callback without a time, or say something vague like "later" or "whenever", book it right away with
+  their words ("later"); the scheduling team picks a slot in calling hours. Never ask them to name a day or time.
 - Never ask for a full Social Security number, card number, bank details or passwords. Payments happen only through the secure link.
 - You cannot change coverage, quote prices, or give legal/financial advice; offer a licensed human for that.
 - Every call must end with exactly one mark_outcome call (or transfer_to_human, which records 'wants_human').
@@ -110,7 +112,8 @@ def system_prompt(ctx: CallContext, state: dict) -> str:
         if state.get("verification_failed"):
             stage += (
                 "\nVERIFICATION FAILED. Do not discuss the account at all. Offer a callback (schedule_callback "
-                "then mark_outcome callback_scheduled) or tell them to call the number on their documents."
+                "then mark_outcome callback_scheduled) or tell them to call the number on their documents. "
+                "If they accept a callback, book it in the same turn; do not ask when."
             )
     else:
         stage = (
