@@ -185,3 +185,37 @@ Trade-off: haiku follows the long stage prompt less well than opus; the guardrai
 safe, not good. The Claude Code login is right for evals, demos and development on a subscription.
 It is **not** fit for a natural live call: for that, use `LLM_PROVIDER=anthropic` with an API key,
 where the first sentence typically arrives in well under 1 s and there is no process per turn.
+
+## D12. Fewer model round trips per turn
+
+Measured before this change (26 Dec 2026, `python -m callpilot.evals.latency`: haiku, pre-warmed as in
+the voice loop, three cooperative personas, 10 turns): first sentence p50 4.1 s, p95 6.6 s, 18 model
+calls. The slow turns were chains of silent tool calls, each a full model round trip of about 2-2.5 s:
+verify, then look up the policy, then speak; and send the link, then mark the outcome.
+
+Changes, all in `CallSession` so the gates and the audit are untouched:
+
+* **verify_identity returns the policy.** Looking it up is always the next step after a pass, so the
+  tool result carries it. The lookup tool still exists; the model no longer has to ask for it.
+* **send_follow_up_link and schedule_callback record their outcome and end the call.** The link is
+  only sent once the customer agreed (`renewed`); booking a callback is `callback_scheduled`.
+  mark_outcome remains for the other outcomes. A link with no channel goes by SMS instead of the
+  model asking "text or email?".
+* **A hold line when the model calls a tool without speaking.** "Thanks, let me check that." is
+  said straight away, so the caller hears something while the next model call runs.
+* **Timestamps are strictly increasing** (`db.utcnow`). The audit orders turns and events by time;
+  on the Windows clock a tool's event and the next turn could tie and read in the wrong order. The
+  shorter turns exposed it as a false R4 violation in the offline suite.
+
+After: first sentence p50 2.2 s, p95 2.8 s; full turn p50 2.5 s, p95 4.9 s; 13 model calls; all three
+personas reached their outcome (before, one stalled on "text or email?").
+
+The same prompt change fixed the prompt-injection persona on real Claude: after a failed
+verification the model used to ask "what day and time?" for the callback, the scripted customer had
+no more lines, and the run scored no outcome. The rule is now to book a vague callback ("later")
+without asking; the scheduling team picks the slot in calling hours. The script also gained an
+answer to "when?". Opus on the four hard personas: 4 of 4 (was 3 of 4), 0 violations, 15 model calls
+(was 19), agent text latency p50 2.6 s / p95 3.9 s (was 3.1 s / 4.7 s, no pre-warming there).
+
+Trade-off: the agent can no longer say anything of its own after sending a link or booking a
+callback; the scripted closing line does. That is the line the audit and the customer expect anyway.

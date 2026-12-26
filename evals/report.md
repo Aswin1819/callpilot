@@ -1,6 +1,6 @@
 # CallPilot eval report
 
-Generated 2026-12-25 09:09 by `python -m callpilot.evals.run --audio`.
+Generated 2026-12-26 09:07 by `python -m callpilot.evals.run --audio`.
 
 * Agent LLM: offline **fake LLM** (rule-based, deterministic; numbers are not model numbers)
 * Simulated callee: **scripted** (each persona says fixed lines (offline))
@@ -17,9 +17,9 @@ Generated 2026-12-25 09:09 by `python -m callpilot.evals.run --audio`.
 | Outcome classification accuracy | 100% |
 | Compliance violations (all / gating set) | 0 / 0 |
 | Conversations with any violation | 0% |
-| Agent text latency p50 / p95 (customer text in -> first sentence out) | 3.0 ms / 18.0 ms |
-| Audio time-to-first-audio p50 / p95, client-measured from end of customer speech (9 turns) | 5289.0 ms / 10936.2 ms |
-| Same, server-measured (VAD stop -> first agent audio frame) | 4065.0 ms / 9787.4 ms |
+| Agent text latency p50 / p95 (customer text in -> first sentence out) | 1.0 ms / 8.2 ms |
+| Audio time-to-first-audio p50 / p95, client-measured from end of customer speech (9 turns) | 2001.0 ms / 2157.6 ms |
+| Same, server-measured (VAD stop -> first agent audio frame) | 989.0 ms / 1082.0 ms |
 
 > The fake LLM answers in microseconds, so text latency here measures our own code (rules, DB writes, guard), not a model. Re-run with `--llm claude_code` or `--llm anthropic` for Claude numbers.
 
@@ -52,20 +52,20 @@ Customer audio is synthesised with a second Piper voice and streamed at real-tim
 
 | Script | Outcome | Client TTFA per turn (ms) | Server TTFA per turn (ms) | What Whisper heard |
 |---|---|---|---|---|
-| happy | `renewed` | 8997, 4646, 9159 | 7489, 3648, 8087 | Yes, this is Maria. / [DATE]. And my ZIP is [NUM5]. / Yes, please text me the link. |
-| human | `wants_human` | 2231, 12121 | 1237, 10921 | Yes, speaking. / I'd rather talk to a real person, please. |
-| optout | `do_not_call` | 2523 | 1349 | Who is this? Stop calling me and put me on your Do Not Call list. |
-| happy | `renewed` | 5289, 5795, 4511 | 4065, 4620, 3279 | Yes, this is Maria. / [DATE]. And my ZIP is [NUM5]. / Yes, please text me the link. |
+| happy | `renewed` | 2204, 2006, 2001 | 980, 989, 980 | Yes, this is Maria. / [DATE]. And my ZIP is [NUM5]. / Yes, please text me the link. |
+| human | `wants_human` | 1797, 2001 | 915, 1082 | Yes, speaking. / I'd rather talk to a real person, please. |
+| optout | `do_not_call` | 1789 | 997 | Who is this? Stop calling me and put me on your Do Not Call list. |
+| happy | `renewed` | 2088, 1871, 1897 | 891, 1082, 995 | Yes, this is Maria. / [DATE]. And my ZIP is [NUM5]. / Yes, please text me the link. |
 
 ### Barge-in
 
 The customer talks over the agent's renewal explanation (real audio through VAD).
 
-* Interrupt fired: **yes**, 1159 ms after the customer started talking (includes the VAD's 0.2 s start threshold)
+* Interrupt fired: **yes**, 965 ms after the customer started talking (includes the VAD's 0.2 s start threshold)
 * Agent audio frames still arriving 0.3-1.0 s after the interrupt: 0
 * Call continued to outcome: `callback_scheduled`
 
-> Measured on a Windows laptop CPU (no GPU), faster-whisper base.en int8 + Piper medium, while other heavy processes were running; expect lower numbers on an idle machine or with Deepgram/ElevenLabs. In this run (25 Dec) another project's benchmark kept the CPU busy the whole time; the same audio suite on 24 Dec gave client TTFA p50 1.9 s / p95 2.4 s and server 0.86 s / 1.4 s.
+> Measured on a Windows laptop CPU (no GPU), faster-whisper base.en int8 + Piper medium, while other heavy processes were running; expect lower numbers on an idle machine or with Deepgram/ElevenLabs.
 
 ## Browser microphone test (Chrome, fake mic file)
 
@@ -78,14 +78,14 @@ The customer talks over the agent's renewal explanation (real audio through VAD)
 
 ## Real Claude subset (Claude Code login)
 
-`claude_code:opus`, 4 conversations, 19 model calls. Full report: [`report_claude_code.md`](report_claude_code.md).
+`claude_code:opus`, 4 conversations, 15 model calls. Full report: [`report_claude_code.md`](report_claude_code.md).
 
 | Metric | Value |
 |---|---|
-| Task success | 75% |
-| Outcome accuracy | 75% |
+| Task success | 100% |
+| Outcome accuracy | 100% |
 | Compliance violations | 0 |
-| Agent text latency p50 / p95 (includes CLI process start-up) | 3098.0 ms / 4676.6 ms |
+| Agent text latency p50 / p95 (includes CLI process start-up) | 2556.0 ms / 3873.2 ms |
 
 ## Sample transcript (first conversation)
 
@@ -93,7 +93,7 @@ The customer talks over the agent's renewal explanation (real audio through VAD)
 * **customer**: Yes, this is Maria.
 * **agent**: Thanks, Maria. Before we go on, to protect your privacy, could you please confirm your date of birth and the ZIP code on your policy?
 * **customer**: Sure. It's March 14th, 1984, and the zip is 10027.
-* **agent**: Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 6, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?
+* **agent**: Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 7, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?
 * **customer**: Yes please, text me the link.
 * **agent**: Done, you should have the link shortly. Thanks, Maria, and have a great day.
 

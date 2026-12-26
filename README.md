@@ -60,18 +60,18 @@ a Windows laptop CPU with local Whisper and Piper.
 |---|---|---|
 | End to end in the browser: campaign, queue and gates, call (Chrome with a fake microphone), outcome, review, compliance log (`python -m callpilot.evals.e2e_local`) | Claude haiku via Claude Code login | 21 of 21 steps pass; customer verified, renewed, barge-in handled, 0 audit violations |
 | 14 simulated customer personas (CI gate) | offline fake LLM | 14 of 14 task success, 100% outcome accuracy, 0 compliance violations |
-| 4 hard personas (cooperative, impostor, prompt injection, opt-out) | Claude opus via Claude Code login | 3 of 4 task success, **0 compliance violations**; the impostor and the injection got no account data |
+| 4 hard personas (cooperative, impostor, prompt injection, opt-out) | Claude opus via Claude Code login | 4 of 4 task success, **0 compliance violations**; the impostor and the injection got no account data |
 
 **Latency** (time to first audio, from the end of the customer's speech):
 
 | Setup | Per turn |
 |---|---|
-| Offline fake LLM, quiet machine (server-measured) | p50 0.86 s, p95 1.4 s |
-| Claude haiku through the Claude Code login (browser call) | 2.0 s for a single model call; 6.7-7.2 s when a turn chains tool calls (verify, look up, speak) |
+| Offline fake LLM, quiet machine (server-measured) | p50 0.99 s, p95 1.08 s |
+| Claude haiku through the Claude Code login, pre-warmed as in the voice loop, LLM part only (`python -m callpilot.evals.latency`) | first sentence p50 2.2 s, p95 2.8 s (was 4.1 s / 6.6 s before the verification turn stopped chaining model calls) |
 
 Speech-to-text took 0.7-0.9 s per turn. Every call through the Claude Code login starts a CLI process,
 which dominates the Claude numbers; with an API key (`LLM_PROVIDER=anthropic`) that overhead goes
-away. See [DECISIONS.md](DECISIONS.md) D11.
+away. See [DECISIONS.md](DECISIONS.md) D11 and D12.
 
 ## Screenshots
 
@@ -162,7 +162,7 @@ to 3.6 s (sonnet). That is fine for evals and demos, but too slow for a natural 
 
 ```bash
 cd backend
-pytest -q                                   # 92 tests, offline; real-audio test runs if models exist
+pytest -q                                   # 96 tests, offline; real-audio test runs if models exist
 ruff check callpilot tests && ruff format --check callpilot tests
 python -m callpilot.evals.run               # persona evals + gate -> evals/report.md
 python -m callpilot.evals.run --audio       # + audio round trips and barge-in through a private voice server

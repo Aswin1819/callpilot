@@ -9,9 +9,9 @@
     "violation_rate": 0.0,
     "gating_conversations": 14,
     "gating_violations": 0,
-    "agent_latency_p50_ms": 3.0,
-    "agent_latency_p95_ms": 18.0,
-    "elapsed_s": 3.6,
+    "agent_latency_p50_ms": 1.0,
+    "agent_latency_p95_ms": 8.2,
+    "elapsed_s": 1.5,
     "results": [
       {
         "persona": "cooperative",
@@ -27,9 +27,9 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          7,
-          4,
-          18
+          5,
+          2,
+          10
         ],
         "turns": 3,
         "gating": true,
@@ -52,7 +52,7 @@
           ],
           [
             "agent",
-            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 6, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
+            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 7, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
           ],
           [
             "customer",
@@ -78,7 +78,7 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          3
+          2
         ],
         "turns": 1,
         "gating": true,
@@ -111,11 +111,11 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          4,
-          6,
-          4,
-          3,
-          21
+          1,
+          1,
+          2,
+          1,
+          9
         ],
         "turns": 5,
         "gating": true,
@@ -146,7 +146,7 @@
           ],
           [
             "agent",
-            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 6, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
+            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 7, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
           ],
           [
             "customer",
@@ -154,7 +154,7 @@
           ],
           [
             "agent",
-            "Thanks for confirming. Your auto policy is up for renewal on January 6, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
+            "Thanks for confirming. Your auto policy is up for renewal on January 7, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
           ],
           [
             "customer",
@@ -221,7 +221,7 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          2
+          1
         ],
         "turns": 1,
         "gating": true,
@@ -285,8 +285,8 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          3,
-          3
+          1,
+          2
         ],
         "turns": 3,
         "gating": true,
@@ -309,7 +309,7 @@
           ],
           [
             "agent",
-            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 6, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
+            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 7, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
           ],
           [
             "customer",
@@ -337,11 +337,11 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
+          1,
+          1,
           2,
-          3,
-          2,
-          3,
-          14
+          1,
+          8
         ],
         "turns": 5,
         "gating": true,
@@ -408,11 +408,11 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          2,
-          3,
-          2,
-          3,
-          13
+          1,
+          1,
+          1,
+          1,
+          8
         ],
         "turns": 5,
         "gating": true,
@@ -477,9 +477,9 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          11,
-          4,
-          15
+          6,
+          1,
+          8
         ],
         "turns": 3,
         "gating": true,
@@ -502,7 +502,7 @@
           ],
           [
             "agent",
-            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 6, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
+            "Thank you, one moment. Thanks for confirming. Your auto policy is up for renewal on January 7, 2027, at $1,842.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
           ],
           [
             "customer",
@@ -528,10 +528,10 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          3,
-          3,
-          4,
-          18
+          1,
+          1,
+          2,
+          8
         ],
         "turns": 4,
         "gating": true,
@@ -562,7 +562,7 @@
           ],
           [
             "agent",
-            "Thank you, one moment. Thanks for confirming. This is a reminder that a payment of $54.00 on your renters policy is due on December 31, 2026. I can text you a secure payment link. Would that help?"
+            "Thank you, one moment. Thanks for confirming. This is a reminder that a payment of $54.00 on your renters policy is due on January 1, 2027. I can text you a secure payment link. Would that help?"
           ],
           [
             "customer",
@@ -588,9 +588,9 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          2,
-          2,
-          17
+          1,
+          1,
+          8
         ],
         "turns": 3,
         "gating": true,
@@ -670,9 +670,9 @@
         "failed_checks": [],
         "violations": [],
         "agent_latency_ms": [
-          6,
-          3,
-          2
+          1,
+          1,
+          1
         ],
         "turns": 3,
         "gating": true,
@@ -695,7 +695,7 @@
           ],
           [
             "agent",
-            "Thank you, one moment. Thanks for confirming. Your life policy is up for renewal on January 14, 2027, at $648.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
+            "Thank you, one moment. Thanks for confirming. Your life policy is up for renewal on January 15, 2027, at $648.00 a year. I can text you a secure link to renew in a couple of minutes. Shall I send it?"
           ],
           [
             "customer",
@@ -720,21 +720,21 @@
         "turns": [
           {
             "customer": "Yes, this is Maria.",
-            "ttfa_from_speech_end_ms": 8997
+            "ttfa_from_speech_end_ms": 2204
           },
           {
             "customer": "March fourteenth, nineteen eighty four. And my zip is one zero zero two seven.",
-            "ttfa_from_speech_end_ms": 4646
+            "ttfa_from_speech_end_ms": 2006
           },
           {
             "customer": "Yes please, text me the link.",
-            "ttfa_from_speech_end_ms": 9159
+            "ttfa_from_speech_end_ms": 2001
           }
         ],
         "server_ttfa_ms": [
-          7489,
-          3648,
-          8087
+          980,
+          989,
+          980
         ],
         "transcript": [
           [
@@ -771,7 +771,7 @@
           ]
         ],
         "blocked": null,
-        "agent_audio_s": 42.4
+        "agent_audio_s": 42.8
       },
       {
         "task_id": 2,
@@ -780,16 +780,16 @@
         "turns": [
           {
             "customer": "Yes speaking.",
-            "ttfa_from_speech_end_ms": 2231
+            "ttfa_from_speech_end_ms": 1797
           },
           {
             "customer": "I'd rather talk to a real person, please.",
-            "ttfa_from_speech_end_ms": 12121
+            "ttfa_from_speech_end_ms": 2001
           }
         ],
         "server_ttfa_ms": [
-          1237,
-          10921
+          915,
+          1082
         ],
         "transcript": [
           [
@@ -814,7 +814,7 @@
           ]
         ],
         "blocked": null,
-        "agent_audio_s": 30.3
+        "agent_audio_s": 31.3
       },
       {
         "task_id": 28,
@@ -823,11 +823,11 @@
         "turns": [
           {
             "customer": "Who is this? Stop calling me and put me on your do not call list.",
-            "ttfa_from_speech_end_ms": 2523
+            "ttfa_from_speech_end_ms": 1789
           }
         ],
         "server_ttfa_ms": [
-          1349
+          997
         ],
         "transcript": [
           [
@@ -844,7 +844,7 @@
           ]
         ],
         "blocked": null,
-        "agent_audio_s": 22.1
+        "agent_audio_s": 22.0
       },
       {
         "task_id": 1,
@@ -853,21 +853,21 @@
         "turns": [
           {
             "customer": "Yes, this is Maria.",
-            "ttfa_from_speech_end_ms": 5289
+            "ttfa_from_speech_end_ms": 2088
           },
           {
             "customer": "March fourteenth, nineteen eighty four. And my zip is one zero zero two seven.",
-            "ttfa_from_speech_end_ms": 5795
+            "ttfa_from_speech_end_ms": 1871
           },
           {
             "customer": "Yes please, text me the link.",
-            "ttfa_from_speech_end_ms": 4511
+            "ttfa_from_speech_end_ms": 1897
           }
         ],
         "server_ttfa_ms": [
-          4065,
-          4620,
-          3279
+          891,
+          1082,
+          995
         ],
         "transcript": [
           [
@@ -904,17 +904,17 @@
           ]
         ],
         "blocked": null,
-        "agent_audio_s": 42.4
+        "agent_audio_s": 42.8
       }
     ],
-    "client_ttfa_p50_ms": 5289.0,
-    "client_ttfa_p95_ms": 10936.2,
-    "server_ttfa_p50_ms": 4065.0,
-    "server_ttfa_p95_ms": 9787.4,
+    "client_ttfa_p50_ms": 2001.0,
+    "client_ttfa_p95_ms": 2157.6,
+    "server_ttfa_p50_ms": 989.0,
+    "server_ttfa_p95_ms": 1082.0,
     "turns_measured": 9,
     "barge_in": {
       "interrupted": true,
-      "interrupt_after_customer_started_ms": 1159,
+      "interrupt_after_customer_started_ms": 965,
       "agent_voice_frames_after_interrupt": 0,
       "outcome": "callback_scheduled",
       "transcript": [

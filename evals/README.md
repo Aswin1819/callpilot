@@ -11,7 +11,8 @@
 Code lives in `backend/callpilot/evals/`: `personas.py` (14 customers and their ground truth),
 `harness.py` (runs a persona against the production `CallSession`, then scores it),
 `audio_roundtrip.py` (real audio through the voice server, latency and barge-in), `browser_mic.py`
-(Chrome with a fake microphone file on the real call page), `run.py` (CLI, report, gate).
+(Chrome with a fake microphone file on the real call page), `latency.py` (turn latency with the voice
+loop's pre-warmed Claude Code client, over text), `run.py` (CLI, report, gate).
 
 ## Metrics
 
