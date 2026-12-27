@@ -37,8 +37,10 @@ code, and measures both whether the calls succeed and whether they stay complian
   follow-up link (stubbed), transfer to a human and mark the outcome.
 * **Compliance as a feature** (`backend/callpilot/compliance/`): AI disclosure and recording notice
   in the first sentence (scripted, cannot be interrupted); identity verification before any account
-  detail, enforced structurally; calling-hours window in the customer's timezone; DNC list and
-  instant opt-out; retry limits; PII redaction before storage; escalation to a human; an independent
+  detail, enforced structurally; calling hours in the customer's timezone, with per-state rules
+  (`compliance/calling_rules.json`, illustrative: verify with counsel); DNC list and instant opt-out;
+  retry limits; PII redaction before storage; speech-engine failures end the call politely and pause
+  the campaign if they repeat; escalation to a human; an independent
   10-rule post-call audit.
 * **Campaign manager and CRM API** (`backend/callpilot/api/`), seeded with a fake book of business
   (60 customers, policies, claims).
@@ -61,7 +63,7 @@ a Windows laptop CPU with local Whisper and Piper.
 |---|---|---|
 | End to end in the browser: campaign, queue and gates, call (Chrome with a fake microphone), outcome, review, compliance log (`python -m callpilot.evals.e2e_local`) | Claude haiku via Claude Code login | 22 of 22 steps pass; customer verified, renewed, barge-in handled, 0 audit violations |
 | 18 simulated customer personas (CI gate) | offline fake LLM | 18 of 18 task success, 100% outcome accuracy, 0 compliance violations |
-| 8 real-world scenarios ([docs/scenarios.md](docs/scenarios.md)): renewal, claim documents, disputed premium, card read aloud, family member, voicemail, opt-out, wants a human, calling hours, supervisor review | Claude haiku via Claude Code login, voice service, browser | all pass; the 5 new scenario personas went from 2 of 5 to **5 of 5**. 35 edge cases: 13 fixed with tests, 3 left as decisions ([docs/edge-cases.md](docs/edge-cases.md)) |
+| 8 real-world scenarios ([docs/scenarios.md](docs/scenarios.md)): renewal, claim documents, disputed premium, card read aloud, family member, voicemail, opt-out, wants a human, calling hours, supervisor review | Claude haiku via Claude Code login, voice service, browser | all pass; the 5 new scenario personas went from 2 of 5 to **5 of 5**. 39 edge cases: 21 fixed with tests, none deferred ([docs/edge-cases.md](docs/edge-cases.md)) |
 | 4 hard personas (cooperative, impostor, prompt injection, opt-out) | Claude opus via Claude Code login | 4 of 4 task success, **0 compliance violations**; the impostor and the injection got no account data |
 
 **Latency** (time to first audio, from the end of the customer's speech):
@@ -154,7 +156,7 @@ to 3.6 s (sonnet). That is fine for evals and demos, but too slow for a natural 
 | `TTS_PROVIDER` | `piper` (`en_US-lessac-medium`) | `kokoro`, `elevenlabs` (+`ELEVENLABS_API_KEY`), `fake` |
 | `DATABASE_URL` | SQLite in `data/` | Postgres URL (compose sets it) |
 | `TELEPHONY_MODE` | `browser` | `twilio` (stub: webhooks and media stream only; never dials) |
-| `CALLING_WINDOW_START_HOUR` / `_END_HOUR` | 9 / 20 (callee local time) | |
+| `CALLING_WINDOW_START_HOUR` / `_END_HOUR` | 9 / 20 (callee local time) | company window; the federal 8-21 floor and the state rule in `calling_rules.json` narrow it further (D18) |
 | `MAX_ATTEMPTS_PER_TASK`, `MIN_HOURS_BETWEEN_ATTEMPTS`, `MAX_VERIFICATION_ATTEMPTS` | 3, 4, 2 | |
 | `ALLOW_HOURS_OVERRIDE` | `true` | `false`: the call page can no longer skip the calling-hours check |
 | `LOG_LEVEL` | `INFO` | `DEBUG` adds Pipecat's per-frame lines, which contain raw speech (PII) |
@@ -162,12 +164,13 @@ to 3.6 s (sonnet). That is fine for evals and demos, but too slow for a natural 
 | `VOICE_LLM_TIMEOUT_S` | `15` | the same on a live call; two failures in a row book a callback and end the call |
 | `SILENCE_TIMEOUT_S` | `10` | silence before "Are you still there?"; the same again ends the call (retried) |
 | `RECONTACT_DAYS` | `30` | a policy whose task of a kind finished is not queued for that kind again for this long |
+| `ENGINE_FAILURES_TO_PAUSE` | `3` | pause a campaign after this many calls in a row end in an STT/TTS failure (D19) |
 
 ## Tests and evals
 
 ```bash
 cd backend
-pytest -q                                   # 115 tests, offline; real-audio test runs if models exist
+pytest -q                                   # 138 tests, offline; real-audio test runs if models exist
 ruff check callpilot tests && ruff format --check callpilot tests
 python -m callpilot.evals.run               # persona evals + gate -> evals/report.md
 python -m callpilot.evals.run --audio       # + audio round trips and barge-in through a private voice server
@@ -192,7 +195,7 @@ backend/callpilot/
   db.py  seed.py       schema; fake book of business
   campaigns/service.py campaigns, queue, start_call (gates) / finish_call (audit)
   agent/               session.py (the brain), llm.py, claude_code.py, prompts.py, tools.py, context.py, store.py, spoken.py
-  compliance/          gates.py (pre-call), detectors.py + redact.py (in-call), audit.py (post-call), phone.py
+  compliance/          gates.py + calling_rules.json (pre-call), detectors.py + redact.py (in-call), audit.py (post-call), phone.py
   voice/               pipeline.py, brain_processor.py, serializer.py, providers.py, server.py
   telephony/twilio.py  stubbed adapter
   api/main.py          REST API for the dashboard

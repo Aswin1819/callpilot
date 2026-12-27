@@ -1,0 +1,10 @@
+flowchart TD
+  A["STT or TTS service returns an ErrorFrame"] --> B["Pipecat worker: on_pipeline_error"]
+  B --> C(["Which engine?"])
+  C -- "speech-to-text, first time" --> D["Agent: 'Sorry, I didn't catch that.<br/>Could you say it again?'"]
+  D --> E["Call goes on"]
+  C -- "speech-to-text again,<br/>or text-to-speech" --> F["Agent says one goodbye<br/>(call ends within 8 s even if mute)"]
+  F --> G["Outcome no_outcome + reason;<br/>task back in the queue"]
+  G --> H(["Last 3 calls in this campaign<br/>all engine failures?"])
+  H -- "yes" --> I["Campaign paused until<br/>someone fixes and resumes it"]
+  H -- "no" --> J["Next call as normal"]

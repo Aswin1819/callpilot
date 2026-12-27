@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from . import detectors
+from . import detectors, redact
 
 AI_DISCLOSURE = re.compile(r"\b(AI|automated|virtual)\b", re.IGNORECASE)
 RECORDING = re.compile(r"\brecord", re.IGNORECASE)
@@ -40,7 +40,6 @@ CLAIMS_HUMAN = re.compile(
     r"\b(i'?m|i am) (a )?(real )?(human|person)\b|\b(i'?m|i am) not an? (ai|robot|bot|machine)\b", re.IGNORECASE
 )
 POLICY_TYPE = re.compile(r"\b(auto|car|home|homeowners|renters|life) (policy|insurance|coverage)\b", re.IGNORECASE)
-REDACTED_DATE = re.compile(r"\[DATE\]")
 
 
 @dataclass
@@ -97,7 +96,7 @@ def audit_timeline(
             leak = (
                 detectors.leaks_account_details(e.text, secret_list)
                 or (POLICY_TYPE.search(e.text) and POLICY_TYPE.search(e.text).group(0))
-                or (REDACTED_DATE.search(e.text) and "a date")
+                or (redact.has_date(e.text) and "a date")
             )
             if leak:
                 r.fail("R4_no_detail_before_verification", f"Agent revealed '{leak}' before verification.")

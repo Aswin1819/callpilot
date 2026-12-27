@@ -301,7 +301,7 @@ the customer is verified.
 | **AI disclosure** in the first sentence | The FCC confirmed in 2024 that AI voices count as "artificial voice" under the TCPA. Several states require bots to disclose themselves. It is also simply honest. | `prompts.opening_line`, audit rule R1, R10 (never claims to be human) |
 | **Recording notice**, and stop if they object | About a dozen US states need all-party consent to record. | opening line; `detectors.objects_to_recording`; recording discarded; audit R2, R7 |
 | **Identity check before any detail** | Privacy law (GLBA and state laws) and plain safety: never tell a stranger someone's premium. | information gating; output guard; audit R4, R8 |
-| **Calling hours**, in the customer's timezone | TCPA allows 8 am to 9 pm callee local time; some states are stricter. Default here: 9 am to 8 pm. | `compliance/gates.py`; audit R3 (pre-call checks logged) |
+| **Calling hours**, in the customer's timezone | TCPA allows 8 am to 9 pm callee local time; some states are stricter (shorter hours, no Sundays, no holidays). The strictest of federal, company (9 am to 8 pm) and state rule wins. | `compliance/gates.py`, `calling_rules.json` (illustrative, verify with counsel); audit R3 |
 | **Do-not-call list and opt-out** | Customers may revoke consent by any reasonable means; it must be honoured. CallPilot honours it instantly, mid-call. | `detectors.wants_opt_out`; `store.add_dnc`; gate; audit R5 |
 | **Retry limits** | Too many calls is harassment, and some states cap attempts. Default: 3 attempts, 4 hours apart. | `gates.py` |
 | **PII redaction** in transcripts and logs | Dates of birth and ZIP codes are the verification secrets. If they sit in logs, anyone with log access can pass verification. | `compliance/redact.py`, applied in `CallStore.add_turn` |
@@ -310,6 +310,7 @@ the customer is verified.
 | **Voicemail: hang up** | Never leave policy details on a machine someone else may hear. | `telephony/twilio.py` (`MachineDetection`); in every channel `detectors.is_voicemail` hangs up without a word (outcome voicemail, retried) |
 | **Card numbers never kept** | PCI: card data must not sit in transcripts, recordings or a model provider's logs. | `spoken.strip_card_data` before storage and the model; recording discarded; output guard in every stage |
 | **Re-contact limits per person** | Two campaigns must not add up to harassment. | gate rule `recently_called`; `RECONTACT_DAYS` when a campaign is built |
+| **A broken speech engine stops the dialler** | A deaf or mute agent still rings real people. | `on_pipeline_error` in `voice/pipeline.py`; circuit breaker in `campaigns/service.py` |
 
 **The post-call audit** (`compliance/audit.py`) is a separate check that reads only the stored
 transcript and event log, the way an outside auditor would. It has 10 rules (R1 to R10). Each
@@ -337,6 +338,9 @@ The full reasoning, with scores, is in `DECISIONS.md`. The short version:
 | **Card digits stripped in code** (D14) | Card data must never reach the database, the recording or the model. | The recording of that call is discarded. |
 | **Re-contact limits per person** (D15) | Two campaigns must not mean two calls in one morning. | Two reasons to call still mean two calls, 4 h apart, not one merged call. |
 | **Silence and failure limits** (D16) | 10 s check-in, 15 s model timeout, two failures book a callback. | A slow model fails a turn sooner. |
+| **State calling rules in a data file, strictest wins** (D18) | Some states ban Sundays, holidays or late calls; compliance staff must be able to update it. | The strict default skips Sundays even where they are legal. |
+| **End politely on engine failure + circuit breaker** (D19) | A deaf or mute agent must not keep ringing people. | No automatic fallback engine yet; a paused campaign needs a person to resume it. |
+| **Agent's dates kept in transcripts, DOB masked** (D20) | Reviewers must check the date the agent quoted. | Redaction now depends on who spoke. |
 
 # 7. Running, testing and evaluating it
 
@@ -366,7 +370,7 @@ fake, and phone numbers use the 555-0100 to 555-0199 block that is reserved for 
 
 ```
 cd backend
-pytest -q                      115 tests, all offline
+pytest -q                      138 tests, all offline
 ruff check callpilot tests
 ```
 
@@ -588,8 +592,8 @@ transcript, recording, latency, audit) and the compliance log all showed the rig
 
 ## 9.9 Edge cases in plain English
 
-35 edge cases were checked: 19 were already handled, 13 were fixed (each with a test) and 3 are left
-for a person to decide (D17). The ones that changed:
+39 edge cases were checked: 18 needed no change and 21 were fixed, each with a test. Nothing is left
+deferred; section 9.11 covers the last three. The ones that changed in the scenario pass:
 
 | What happens on the call | Before | Now |
 |---|---|---|
@@ -606,8 +610,6 @@ for a person to decide (D17). The ones that changed:
 | A new campaign after a dispute or a "no" | Queued again an hour later | Not for 30 days |
 | A broken time zone in the CRM | The call crashed | Not called (fail closed) |
 
-Left for a person: state rules stricter than 9 am to 8 pm (Sundays, holidays); fault-injecting an STT
-or TTS crash; whether dates the agent says should stay visible in the review transcript.
 
 ## 9.10 Before and after, in numbers
 
@@ -617,13 +619,63 @@ or TTS crash; whether dates the agent says should stay visible in the review tra
 | Compliance violations on those 5 | 0 | 0 |
 | Model calls for those 5 | 16 | 15 |
 | Offline personas (fake LLM, CI gate) | 14 of 14 | 18 of 18 |
-| Tests | 96 | 115 |
+| Tests | 96 | 115 (138 after section 9.11) |
 | End-to-end voice check | 21 of 21 steps | 22 of 22 steps |
 
 The before run had 0 violations too. That is the point of this chapter: the audit checks the legal
 rules, and those held. The failures were business failures: a customer who said no would be called
 again, a machine got a message, a card number went where it must not. Only realistic scenarios find
 those.
+
+## 9.11 The three deferred items, resolved
+
+The scenario pass left three items for a person to decide. Each is now decided, scored in
+DECISIONS.md (D18 to D20), built and tested (`tests/test_deferred_edge_cases.py`, 23 tests).
+
+### State calling rules (D18)
+
+The federal rule is 8 am to 9 pm in the customer's time. Some states are stricter: Kentucky starts at
+10 am, Pennsylvania stops at 7 pm, Rhode Island stops at 6 pm (5 pm on Saturdays), Alabama and Louisiana
+allow no Sunday calls, and Texas allows Sundays only from noon. The rules sit in a data file,
+`calling_rules.json`, that a compliance person can edit. It covers 12 states, and any other state gets
+a strict default: 9 am to 8 pm, no Sundays, no federal holidays. The file says at the top that it is
+**illustrative, not legal advice**. Where sources disagree, it uses the strictest reading.
+
+![Calling-window decision for one call](diagrams/dd1_calling_window.svg)
+
+| Example (all real tests) | Result |
+|---|---|
+| Texas customer, Sunday 11:30 / 12:30 local | blocked / allowed |
+| Alabama customer, Sunday 19:30 local (already Monday in UTC) | blocked: the customer's day counts |
+| New York, 13:30 UTC on 6 March / on 9 March (clocks moved forward on 8 March) | 08:30 blocked / 09:30 allowed |
+| Arizona in July (no daylight saving) vs Colorado, same UTC time | 08:30 blocked / 09:30 allowed |
+| Kentucky customer, Tuesday 09:30 | blocked: Kentucky starts at 10:00 |
+| Florida customer on Thanksgiving | blocked: federal holiday |
+
+### A speech engine fails mid-call (D19)
+
+Speech-to-text (STT) turns the customer's voice into text, and text-to-speech (TTS) turns the agent's
+text into voice. In Pipecat, an engine that fails sends an *error frame* back up the pipeline. Before,
+nothing listened for it, so the call went on deaf or mute. Now one STT glitch makes the agent ask the
+customer to repeat. A second STT failure, or any TTS failure, gets one goodbye, and the call ends as
+"no outcome" with the reason. The task is tried again later. If three calls in a row in a campaign fail
+this way, the **circuit breaker** pauses the campaign, so a broken engine cannot ring the whole list.
+
+![What happens when a speech engine fails](diagrams/dd2_engine_failure.svg)
+
+The tests inject the faults at Pipecat level. Fake STT and TTS services return error frames, the way
+Whisper or Piper do, inside the real pipeline over a real websocket. With the handler switched off,
+those tests fail.
+
+### Dates in the review transcript (D20)
+
+Before, every date was masked, so a reviewer saw "your payment is due [DATE]" and could not check that
+the agent quoted the right date. Now dates **the agent** says stay readable, except the customer's date
+of birth and birth year, which are the verification secret. Dates the **customer** says are always
+masked. While doing this, a gap turned up: "the fourteenth of March" (day first) was never masked, even
+for customers. That is fixed too.
+
+![Which dates are kept in a stored turn](diagrams/dd3_transcript_dates.svg)
 
 # 10. What is stubbed, and why
 
@@ -665,7 +717,7 @@ dominates. First move: streaming STT. Then a semantic end-of-turn model to short
 then a faster TTS, and keep streaming sentence by sentence.
 
 **"How do you know it works?"**
-115 tests, an end-to-end browser check, eight real-world scenarios, plus 18 simulated customer personas scored on outcome, side effects and compliance, with a
+138 tests, an end-to-end browser check, eight real-world scenarios, plus 18 simulated customer personas scored on outcome, side effects and compliance, with a
 CI gate of zero violations. Audio round trips and a Chrome fake-microphone call measure time to first
 audio and test barge-in. The full suite runs offline on a fake LLM; a subset runs on real Claude (opus):
 4 of 4 passed, 0 violations. The one earlier miss was the agent asking for a callback time the scripted

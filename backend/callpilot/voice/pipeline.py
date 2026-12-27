@@ -10,6 +10,14 @@
 
 The serializer is the only channel-specific part: BrowserPCMSerializer for
 the local call page, TwilioFrameSerializer for phone calls.
+
+Engine failures (D19): Pipecat services report errors as ErrorFrames that
+travel upstream to the worker. ``on_pipeline_error`` maps the frame's
+processor to "stt" or "tts" and hands it to the brain, which ends the call
+politely (or, for a first STT error, asks the customer to repeat). An
+engine that fails to *load* ends the attempt before any audio. Both are
+recorded as ``no_outcome`` with metrics["engine_failure"], which feeds the
+campaign circuit breaker in campaigns/service.py.
 """
 
 from __future__ import annotations
@@ -74,8 +82,11 @@ async def run_call(
     session = CallSession(ctx, llm, store)
 
     # Model loading is CPU-bound and blocking; keep it off the event loop.
-    stt = stt or await asyncio.to_thread(make_stt, s)
-    tts = tts or await asyncio.to_thread(make_tts, s)
+    try:
+        stt = stt or await asyncio.to_thread(make_stt, s)
+        tts = tts or await asyncio.to_thread(make_tts, s)
+    except Exception as e:  # a model file missing, a provider key rejected...
+        return await _engine_failed_to_start(websocket, start, store, session, llm, e)
 
     recorder = AudioBufferProcessor(num_channels=2, auto_start_recording=True)  # L = customer, R = agent
     chunks: list[bytes] = []
@@ -123,6 +134,13 @@ async def run_call(
         idle_timeout_secs=120,
     )
 
+    @worker.event_handler("on_pipeline_error")
+    async def on_pipeline_error(_w, frame):
+        engine = "stt" if frame.processor is stt else "tts" if frame.processor is tts else None
+        logger.warning(f"call {start.call_id}: pipeline error from {engine or frame.processor}: {frame.error}")
+        if engine:
+            await brain.engine_failed(engine, type(frame.exception).__name__ if frame.exception else "error frame")
+
     @transport.event_handler("on_client_disconnected")
     async def on_disconnected(_t, _ws):
         logger.info(f"call {start.call_id}: client disconnected")
@@ -151,4 +169,29 @@ async def run_call(
             finish_call, start.call_id, session.outcome or "no_outcome", session.outcome_notes, metrics
         )
         logger.info(f"call {start.call_id} finished: outcome={session.outcome} metrics={metrics}")
+    return metrics
+
+
+async def _engine_failed_to_start(
+    websocket, start: StartResult, store: CallStore, session: CallSession, llm, exc
+) -> dict:
+    """STT or TTS could not be created: tell the page, close the attempt as no_outcome, retry later."""
+    import json
+
+    logger.error(f"call {start.call_id}: speech engine failed to start: {exc}")
+    store.add_event(
+        "engine_failure", f"Speech engine failed to start ({type(exc).__name__}); no audio, retried later.", "warn"
+    )
+    session.ended, session.outcome = True, "no_outcome"
+    if hasattr(llm, "aclose"):
+        await llm.aclose()
+    metrics = {"engine_failure": "startup"}
+    await asyncio.to_thread(finish_call, start.call_id, "no_outcome", "Speech engine failed to start.", metrics)
+    try:
+        await websocket.send_text(
+            json.dumps({"type": "error", "detail": "Speech engine unavailable; the call will be retried."})
+        )
+        await websocket.close()
+    except Exception:  # the page may already be gone
+        pass
     return metrics

@@ -9,10 +9,11 @@ an unredacted transcript can never reach the database by accident.
 from __future__ import annotations
 
 import secrets as _secrets
+from datetime import date
 
 from ..compliance.phone import to_e164
 from ..compliance.redact import redact
-from ..db import Call, Callback, ComplianceEvent, DoNotCall, FollowUp, Turn, session, utcnow
+from ..db import Call, Callback, CallTask, ComplianceEvent, DoNotCall, FollowUp, Turn, session, utcnow
 
 
 class CallStore:
@@ -20,9 +21,25 @@ class CallStore:
         self.call_id = call_id
         self.task_id = task_id
         self._idx = 0
+        self._dob: date | None = None
+        self._dob_loaded = False
+
+    def _customer_dob(self) -> date | None:
+        """The customer's date of birth, so agent turns can keep business dates but never this one (D20)."""
+        if not self._dob_loaded:
+            with session() as s:
+                task = s.get(CallTask, self.task_id)
+                self._dob = task.customer.date_of_birth if task else None
+            self._dob_loaded = True
+        return self._dob
+
+    def _redact_turn(self, speaker: str, text: str) -> tuple[str, list[str]]:
+        if speaker == "agent":
+            return redact(text, speaker="agent", dob=self._customer_dob())
+        return redact(text)
 
     def add_turn(self, speaker: str, text: str, latency_ms: int | None = None) -> tuple[int, str]:
-        clean, fired = redact(text)
+        clean, fired = self._redact_turn(speaker, text)
         with session() as s:
             t = Turn(call_id=self.call_id, idx=self._idx, speaker=speaker, text=clean, latency_ms=latency_ms)
             s.add(t)
@@ -46,7 +63,7 @@ class CallStore:
             if t:
                 t.interrupted = True
                 if spoken_text is not None:
-                    t.text = redact(spoken_text)[0] + " [interrupted]"
+                    t.text = self._redact_turn(t.speaker, spoken_text)[0] + " [interrupted]"
 
     def add_event(self, kind: str, detail: str = "", severity: str = "info") -> None:
         with session() as s:

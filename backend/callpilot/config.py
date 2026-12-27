@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     # A policy whose task of a kind finished (renewed, declined, wants_human, wrong_person) is not queued for that
     # kind again for this many days, even in a new campaign.
     recontact_days: int = 30
+    # Circuit breaker (D19): pause a campaign after this many calls in a row end in a speech-engine failure.
+    engine_failures_to_pause: int = 3
     max_verification_attempts: int = 2
     company_name: str = "Harborview Mutual"
     agent_name: str = "Riley"

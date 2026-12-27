@@ -1,0 +1,10 @@
+flowchart TD
+  A["Task passed DNC, retry and<br/>time-zone checks"] --> B["Convert now to the customer's<br/>own time zone (DST handled)"]
+  B --> C(["State bans federal holidays,<br/>and today is one?"])
+  C -- "no" --> D(["State allows calls on<br/>this weekday?"])
+  D -- "yes" --> E["Window = latest start, earliest end of:<br/>federal 8-21, company 9-20, state hours"]
+  E --> F(["Local time inside the window?"])
+  F -- "yes" --> G["Dial"]
+  C -- "yes" --> X1["Blocked: holiday"]
+  D -- "no" --> X2["Blocked: no Sunday calls"]
+  F -- "no" --> X3["Blocked: outside hours<br/>(reason shows the window)"]

@@ -148,7 +148,44 @@ def finish_call(call_id: int, outcome: str, notes: str | None, metrics: dict | N
             from ..config import get_settings
 
             task.status = "queued" if task.attempts < get_settings().max_attempts_per_task else "exhausted"
+        if (metrics or {}).get("engine_failure"):
+            _maybe_trip_breaker(s, task)
     return audit_call(call_id)
+
+
+def _maybe_trip_breaker(s: Session, task: CallTask) -> None:
+    """Circuit breaker: N calls in a row in this campaign ended in a speech-engine failure -> pause it.
+
+    A broken STT/TTS fails every call the same way, and each failed call still rings a real person
+    and spends one of their attempts. Pausing stops the dialler until someone fixes the engine and
+    resumes the campaign (POST /api/campaigns/{id}/status). See DECISIONS.md D19.
+    """
+    from ..config import get_settings
+
+    n = get_settings().engine_failures_to_pause
+    camp = task.campaign
+    if n <= 0 or camp is None or camp.status not in ("running", "draft"):
+        return
+    s.flush()
+    recent = s.scalars(
+        select(Call)
+        .join(CallTask, Call.task_id == CallTask.id)
+        .where(CallTask.campaign_id == camp.id, Call.ended_at.is_not(None))
+        .order_by(Call.id.desc())
+        .limit(n)
+    ).all()
+    failed = [(c.metrics or {}).get("engine_failure") for c in recent]
+    if len(recent) == n and all(failed):
+        camp.status = "paused"
+        s.add(
+            ComplianceEvent(
+                task_id=task.id,
+                kind="campaign_paused_engine_failure",
+                severity="warn",
+                detail=f"Campaign paused: the last {n} calls failed in a speech engine "
+                f"({', '.join(sorted(set(failed)))}). Fix the engine, then resume the campaign.",
+            )
+        )
 
 
 def next_task(campaign_id: int, now: datetime | None = None, enforce_hours: bool = True) -> int | None:

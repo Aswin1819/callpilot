@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from ..campaigns import service
+from ..compliance.calling_rules import load_rules
 from ..compliance.gates import check_can_call, local_time
 from ..compliance.phone import to_e164
 from ..config import get_settings
@@ -96,6 +97,7 @@ def config() -> dict:
         "voice_ws": f"ws://localhost:{s.voice_port}",
         "voice_http": f"http://localhost:{s.voice_port}",
         "calling_window": [s.calling_window_start_hour, s.calling_window_end_hour],
+        "calling_rules_states": len(load_rules()["states"]),  # plus a strict default for the rest
         "max_attempts": s.max_attempts_per_task,
         "company": s.company_name,
         "agent": s.agent_name,

@@ -1,0 +1,80 @@
+{
+  "_notice": "ILLUSTRATIVE, NOT LEGAL ADVICE. Verify every entry with counsel before real calls. Sources disagree for several states; where they do, the strictest reading is used.",
+  "as_of": "2026-12-27",
+  "how_to_read": "Times are the callee's local time, start inclusive, end exclusive. A day set to null means no calls that day. holidays=true means no calls on US federal holidays (and their observed weekday). The gate applies the strictest of: federal floor, company window (CALLING_WINDOW_*), and the state's rule.",
+  "federal": {
+    "start": "08:00",
+    "end": "21:00",
+    "source": "TCPA, 47 CFR 64.1200(c)(1)"
+  },
+  "default": {
+    "start": "09:00",
+    "end": "20:00",
+    "sunday": null,
+    "holidays": true,
+    "confidence": "conservative default",
+    "source": "Not a law: used for every state not listed below. No Sundays or federal holidays, 9 am to 8 pm."
+  },
+  "states": {
+    "AL": {
+      "start": "08:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "sources disagree; strictest reading",
+      "source": "Ala. Code 8-19A (telephone solicitation)"
+    },
+    "CT": {
+      "start": "09:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "single secondary source for hours; Sundays and holidays from the default",
+      "source": "Conn. Gen. Stat. 42-288a (as amended 2023)"
+    },
+    "FL": {
+      "start": "08:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "hours agreed across sources; Sundays and holidays from the default",
+      "source": "Fla. Stat. 501.616 (Florida Telephone Solicitation Act, 2021)"
+    },
+    "KY": {
+      "start": "10:00", "end": "21:00", "sunday": null, "holidays": true,
+      "confidence": "hours agreed across sources; Sundays and holidays from the default",
+      "source": "KRS 367.46951 to 367.46999 (Kentucky No Call law)"
+    },
+    "LA": {
+      "start": "08:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "sources disagree; strictest reading",
+      "source": "La. R.S. 45:811 and 45:844.11 onward"
+    },
+    "MA": {
+      "start": "08:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "hours agreed across sources; Sundays and holidays from the default",
+      "source": "M.G.L. ch. 159C"
+    },
+    "MD": {
+      "start": "09:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "sources disagree on 8 or 9 am; strictest reading",
+      "source": "Md. Commercial Law 14-4501 onward (Stop the Spam Calls Act, 2023)"
+    },
+    "OK": {
+      "start": "08:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "hours agreed across sources; Sundays and holidays from the default",
+      "source": "15 O.S. 775C (Telephone Solicitation Act, 2022)"
+    },
+    "PA": {
+      "start": "09:00", "end": "19:00", "sunday": null, "holidays": true,
+      "confidence": "sources disagree; strictest reading (reported change effective 2026-10-18)",
+      "source": "73 P.S. 2241 onward (Telemarketer Registration Act)"
+    },
+    "RI": {
+      "start": "09:00", "end": "18:00", "saturday": {"start": "10:00", "end": "17:00"}, "sunday": null, "holidays": true,
+      "confidence": "agreed across sources",
+      "source": "R.I. Gen. Laws 5-61-3.4"
+    },
+    "TX": {
+      "start": "09:00", "end": "21:00", "sunday": {"start": "12:00", "end": "21:00"}, "holidays": false,
+      "confidence": "single secondary source",
+      "source": "Tex. Bus. & Com. Code 301.051"
+    },
+    "WA": {
+      "start": "08:00", "end": "20:00", "sunday": null, "holidays": true,
+      "confidence": "hours agreed across sources; Sundays and holidays from the default",
+      "source": "RCW 80.36.390"
+    }
+  }
+}

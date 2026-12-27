@@ -175,7 +175,8 @@ export function CampaignDetail() {
                 {config.data
                   ? `${config.data.calling_window[0]}:00 and ${config.data.calling_window[1]}:00`
                   : "the allowed window"}{" "}
-                in each customer&apos;s own timezone.
+                in each customer&apos;s own timezone, narrowed further by their state&apos;s rules (Sundays, holidays,
+                shorter hours).
               </span>
             </span>
           </label>

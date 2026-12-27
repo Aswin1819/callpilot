@@ -50,6 +50,7 @@ export interface AppConfig {
   voice_ws: string;
   voice_http: string;
   calling_window: [number, number];
+  calling_rules_states?: number;
   max_attempts: number;
   company: string;
   agent: string;

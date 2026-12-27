@@ -6,8 +6,11 @@ wants. **Before** is what CallPilot did at commit `db4cf5c`, found by running th
 decision. Tests are in `backend/tests/test_scenario_edge_cases.py` unless another file is named.
 Decisions are in [DECISIONS.md](../DECISIONS.md).
 
-Summary: **35 cases. 19 were already handled. 13 fixed** (each with a regression test).
-**3 deferred** as decisions for a person to make (D17).
+Summary: **39 cases. 18 needed no change. 21 fixed**, each with a regression test: 15 in the
+scenario pass (`17e42b6`) and 6 in the follow-up that resolved the deferred items (#24, #29, #36 to #39,
+tests in `backend/tests/test_deferred_edge_cases.py`). **Nothing is deferred.** One open question,
+detecting that the person is a minor, stays in D17. (An earlier version of this summary said 19
+handled and 13 fixed; the table itself always showed 18 and 15.)
 
 ## Who answers the phone
 
@@ -46,7 +49,7 @@ Summary: **35 cases. 19 were already handled. 13 fixed** (each with a regression
 | 21 | AI disclosure always happens first | First sentence, word for word, cannot be cut off | Handled: scripted, not interruptible, audit rule R1 | No change |
 | 22 | Customer talks over the agent (barge-in) | Agent stops at once | Handled (e2e: 1 barge-in detected and handled) | No change |
 | 23 | Model times out | A short apology; never long silence; do not loop | **Timeout was 60 s of silence; then the apology could repeat forever** | **Fixed:** 15 s on live calls; after 2 failures in a row a callback is booked and the call ends (`test_two_model_failures_in_a_row_book_a_callback`, D16) |
-| 24 | STT or TTS engine fails mid-call | End politely, retry later | An exception in the agent turn is caught (apology, `no_outcome`). An engine crash inside Pipecat ends the call as `no_outcome` (retried) but was not fault-injected | **Deferred** (D17): needs fault injection in the pipeline |
+| 24 | STT or TTS engine fails mid-call | End politely, retry later | An exception in the agent turn was caught, but an `ErrorFrame` from Pipecat's STT or TTS was ignored: the call went on deaf or mute until the customer hung up | **Fixed** (D19): first STT error asks the customer to repeat; a second, or any TTS error, says one goodbye and ends as `no_outcome` with the reason, retried later. Fault-injected at Pipecat level over a real websocket (`test_tts_crash_mid_call_...`, `test_stt_that_keeps_failing_...`, `test_one_stt_glitch_...`) |
 | 25 | Call runs long without resolution | End with a callback after 16 turns | Handled | No change |
 
 ## The campaign around the call
@@ -56,20 +59,26 @@ Summary: **35 cases. 19 were already handled. 13 fixed** (each with a regression
 | 26 | Calling hours use the customer's time zone | 9 am to 8 pm callee time | Handled (S7: at 10:30 New York, Denver and LA are held back) | No change |
 | 27 | Unknown or broken time zone in the CRM | Do not call (fail closed) | **Crashed** (`ZoneInfo` error) | **Fixed:** gate rule `bad_timezone` (`test_unknown_timezone_fails_closed_instead_of_crashing`) |
 | 28 | Local-test override of hours in a shared deployment | Only the server decides | Handled (`ALLOW_HOURS_OVERRIDE=false`) | No change |
-| 29 | State rules stricter than the default (Sundays, holidays, narrower windows) | Follow the strictest rule for the customer's state | Not modelled; the 9-8 window is inside most state windows | **Deferred** (D17): a legal decision |
+| 29 | State rules stricter than the default (Sundays, holidays, narrower windows) | Follow the strictest rule for the customer's state | Not modelled; one 9-8 window for everyone | **Fixed** (D18): `calling_rules.json` (12 states, strict default for the rest, marked illustrative), strictest of federal, company and state wins. Tests at DST changes, Arizona, local Sunday vs UTC Monday, holidays (`test_texas_sunday_starts_at_noon` and 10 more) |
 | 30 | Same person in two campaigns (renewal and premium due) | Not called twice in a few hours | **Called twice:** the 4 h gap was per task, not per person | **Fixed:** gate rule `recently_called` (`test_same_person_is_not_called_twice_...`, D15) |
 | 31 | Same campaign kind created twice | Policy queued once | **Queued twice** | **Fixed** (`test_a_second_campaign_does_not_queue_the_same_policy_twice`) |
 | 32 | New campaign right after a dispute, decline or renewal | Not queued again for 30 days | **Queued again** (found in the S5 run: Priya, an hour after her dispute) | **Fixed:** `RECONTACT_DAYS=30` (`test_a_new_campaign_does_not_requeue_someone_who_just_disputed`) |
 | 33 | DNC in one campaign, task in another | Blocked everywhere | Handled (the list is per phone number) | No change (`test_opt_out_in_one_campaign_blocks_every_campaign`, S5 in the API) |
 | 34 | Two tabs start the same task (double click) | One call | Handled (atomic claim) | No change |
 | 35 | Campaign paused mid-run | Next call stops | Handled | No change (`test_campaign_paused_mid_run_stops_the_next_call`) |
+| 38 | A speech engine fails to load (model file missing, provider key rejected) | No call; the attempt closes and is retried | **The call row stayed open** (`in_progress`) and the page hung | **Fixed** (D19): page gets an error, attempt closed as `no_outcome`, task re-queued (`test_engine_that_fails_to_load_closes_the_attempt`) |
+| 39 | A speech engine fails on every call | Stop dialling until it is fixed | Every queued customer would get a broken call | **Fixed** (D19): circuit breaker pauses the campaign after 3 engine failures in a row; one good call resets it (`test_circuit_breaker_pauses_campaign_...`, `test_one_good_call_resets_the_breaker`) |
 
-Deferred, third item: dates the **agent** says ("due January 1st") are masked in the review transcript
-along with dates of birth. A reviewer loses a little context; see D17.
+## Review transcripts
+
+| # | Case | Expected | Before | Now |
+|---|---|---|---|---|
+| 36 | Dates the agent says ("due January 1st") | A reviewer can check the agent quoted the right date; the date of birth is never stored | Every date masked, so a wrong due date could not be spotted | **Fixed** (D20): agent turns keep business dates and mask only the date of birth and birth year; customer turns mask every date; the audit still catches a date said before verification (`test_agent_business_dates_are_kept_...`, `test_audit_still_catches_...`) |
+| 37 | Customer says the date day-first ("the fourteenth of March") | Masked like any date | **Not masked at all**; only month-first dates were (found while doing #36) | **Fixed:** new redaction pattern (`test_day_before_month_dates_are_masked_for_customers`) |
 
 ## Run log
 
-All runs on one Windows laptop, CPU only, on 2026-12-26. No real phone call.
+All runs on one Windows laptop, CPU only, on 2026-12-26 and 2026-12-27. No real phone call.
 
 | Run | Entry point | Model | Result |
 |---|---|---|---|
@@ -83,3 +92,7 @@ All runs on one Windows laptop, CPU only, on 2026-12-26. No real phone call.
 | S8 supervisor | dashboard, campaign page, call review, compliance log | none | outcomes, block reasons, masked transcript, timeline, audit all shown; no console errors on these loads |
 | Offline suite, 18 personas | eval harness | fake LLM | 18 of 18, 0 violations |
 | Unit and integration tests | pytest | fake LLM | 115 passed |
+| Deferred items (2026-12-27) | pytest: Pipecat fault injection, state rules, redaction | fake LLM | 23 new tests; 138 passed in total |
+| Offline suite after the follow-up | eval harness | fake LLM | 18 of 18, 0 violations |
+| State rules, live | API campaign page on Sunday 27 Dec | none | Texas customers held until 12:00 local; every other state "No calls on Sundays" with the rule named |
+| Agent dates, live (D20) | web call page, typed turns, premium due | Claude haiku | resolved; review transcript keeps "due January 1, 2027" and masks the customer's date of birth; audit 0 violations. The first call after a cold server start hit the 15 s model timeout and ended through the failure path (apology, silence check, `no_outcome`); the next call answered in about 2 s |

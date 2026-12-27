@@ -111,7 +111,8 @@ export function Dashboard() {
             {cfg.telephony === "browser" ? " (stub, no real dialing)" : ""}
           </Badge>
           <Badge>
-            Calling window {cfg.calling_window[0]}:00–{cfg.calling_window[1]}:00 callee time
+            Calling window {cfg.calling_window[0]}:00–{cfg.calling_window[1]}:00 callee time + state rules
+            {cfg.calling_rules_states ? ` (${cfg.calling_rules_states} states)` : ""}
           </Badge>
           <Badge>Max attempts {cfg.max_attempts}</Badge>
         </div>

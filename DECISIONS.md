@@ -300,9 +300,103 @@ on. Deferred until a team asks for it.
 
 ## D17. Deferred: decisions for a person to make
 
-| Item | Why it is not decided here | What is in place |
-|---|---|---|
-| State calling rules stricter than 9 am to 8 pm, Sundays and public holidays | A legal reading per state; servicing calls to existing customers are often exempt from telemarketing rules, but not always | The 9-8 window is inside the federal 8-9 window and most state windows; `CALLING_WINDOW_*` can be narrowed |
-| STT/TTS engine crash mid-call | Needs fault injection inside the Pipecat pipeline to test honestly | Agent-turn exceptions are caught; a dropped pipeline ends as `no_outcome` and is retried |
-| Dates the agent says are masked in the review transcript | Keeping them helps reviewers but makes the redaction rule depend on who spoke | All dates are masked; the review page shows the policy facts beside the transcript |
-| Detecting that the person is a minor | Age cannot be judged reliably by voice | Anyone who is not the policyholder gets a callback and no details (D13 rules, prompt) |
+Three of the four items deferred here were resolved on 2026-12-27 (D18 to D20). One is still open.
+
+| Item | Status |
+|---|---|
+| State calling rules stricter than 9 am to 8 pm, Sundays and public holidays | **Resolved in D18** |
+| STT/TTS engine crash mid-call | **Resolved in D19** |
+| Dates the agent says are masked in the review transcript | **Resolved in D20** |
+| Detecting that the person is a minor | Open. Age cannot be judged reliably by voice. In place: anyone who is not the policyholder gets a callback and no details (D13 rules, prompt) |
+
+## D18. Per-state calling rules: a data file, strictest rule wins (compliance decision)
+
+Problem: the gate knew one window (9 am to 8 pm, callee time). Several states are stricter: shorter
+hours (Kentucky from 10 am, Pennsylvania until 7 pm, Rhode Island 9 to 6), no Sundays (Alabama,
+Louisiana, Rhode Island), Sunday afternoons only (Texas), no holidays.
+
+Rule picked: for every call, the **strictest** of three layers in the customer's own time zone:
+1. the federal floor, 8 am to 9 pm (TCPA),
+2. the company window `CALLING_WINDOW_*` (9 am to 8 pm),
+3. the state rule in `backend/callpilot/compliance/calling_rules.json`: hours, Saturday and Sunday
+   windows (or none), and whether federal holidays (with their observed weekday) are off.
+
+States not in the file get a **conservative default**: 9 am to 8 pm, no Sundays, no federal holidays.
+The file covers 12 states (AL, CT, FL, KY, LA, MA, MD, OK, PA, RI, TX, WA). Each entry names its
+statute and a confidence note. Where secondary sources disagree (AL, LA, MD, PA), the file uses the
+strictest reading. The file says at the top: **illustrative, not legal advice; verify with counsel.**
+Servicing calls to existing customers are exempt from some of these laws. The default treats them as
+covered, because that is the safe side of an unclear reading.
+
+| Option (weight) | Data file + strictest wins (picked) | Rules in code | Buy a compliance API | Only the federal window |
+|---|---|---|---|---|
+| Never calls outside a legal window (3) | 4 | 4 | 5 | 1 |
+| A compliance person can update it without a developer (2) | 5 | 1 | 4 | 5 |
+| Testable offline, no account (2) | 5 | 5 | 1 | 5 |
+| Effort (1) | 4 | 3 | 2 | 5 |
+| **Weighted total** | **36** | **27** | **27** | **28** |
+
+Trade-offs: the default forbids Sunday calls even in states that allow them, so a Sunday campaign
+reaches fewer people. State-specific holidays (Mardi Gras in Louisiana, for example) are not in the
+holiday list; only federal ones are. The state comes from the customer record, not the phone's area
+code, so a customer who moved needs a current address. Tests cover the DST changes (March and
+November), Arizona (no DST), a local Sunday that is already Monday in UTC, and each layer winning.
+
+## D19. A speech engine fails mid-call (reliability decision)
+
+Problem: if faster-whisper (STT) or Piper (TTS) failed during a call, nothing caught it. Pipecat
+reports the error as an `ErrorFrame` that travels upstream to the worker, and the call carried on
+deaf or mute until the customer hung up. An engine that failed to load left the call row open.
+
+Rules picked:
+* **STT error, first time:** one turn was lost. The agent says "Sorry, I didn't catch that. Could you
+  say it again?" (event `engine_error`).
+* **STT error again, or any TTS error:** the agent says one goodbye ("technical trouble... we'll call
+  you back") and the call ends as `no_outcome` with the reason in the notes (event `engine_failure`,
+  `metrics.engine_failure`). The task goes back in the queue. If the TTS is broken the goodbye may
+  not play; the call still ends within 8 s.
+* **Engine fails to load:** no audio at all; the page gets an error, the attempt closes as
+  `no_outcome`, retried later.
+* **Circuit breaker:** when the last `ENGINE_FAILURES_TO_PAUSE` (3) calls in a campaign all ended in an
+  engine failure, the campaign is **paused** (event `campaign_paused_engine_failure`). The existing gate
+  then blocks every call in it until someone fixes the engine and resumes the campaign. One good call
+  resets the count.
+* The failed attempt still counts against the customer's 3 attempts and the 4-hour gap. Their phone
+  rang, so that is the safe side for contact frequency.
+
+| Option for a failing engine (weight) | End politely + breaker (picked) | Fall back to a second engine | Keep going and hope |
+|---|---|---|---|
+| The customer is not left on a dead line (3) | 4 | 5 | 1 |
+| A broken engine does not ring the whole list (3) | 5 | 4 | 1 |
+| Works offline, no paid provider (2) | 5 | 2 | 5 |
+| Effort (1) | 4 | 2 | 5 |
+| **Weighted total** | **41** | **33** | **21** |
+
+A fallback engine (for example Deepgram behind Whisper) is the better product once a paid provider is
+allowed; Pipecat's service switcher makes it a small change. Tested by fault injection at Pipecat
+level: STT and TTS services that return an `ErrorFrame`, inside the real pipeline over a real
+websocket (`tests/test_deferred_edge_cases.py`).
+
+## D20. Dates the agent says stay readable in review transcripts (privacy decision)
+
+Problem: redaction masked every date, so "your payment is due January 1st" was stored as "due [DATE]".
+A reviewer could not check that the agent quoted the right date, and quoting a wrong due date is a
+real complaint risk.
+
+Rule picked: redaction depends on who spoke, for dates only.
+* **Customer turns:** every date is masked, as before (they say their date of birth to verify).
+* **Agent turns:** business dates are kept. The customer's date of birth (day and month in either
+  order, any format) and their birth year are still masked. If the date of birth is unknown, every
+  date is masked.
+* The audit rule "no details before verification" now looks for any date in an agent turn, masked or
+  not, so it still catches a date said too early.
+
+| Option (weight) | Keep agent dates, mask DOB (picked) | Mask every date (old) | Keep every date |
+|---|---|---|---|
+| Verification secret never stored (3) | 5 | 5 | 1 |
+| Reviewer can check the date the agent quoted (3) | 5 | 1 | 5 |
+| Simple rule (1) | 2 | 5 | 5 |
+| **Weighted total** | **32** | **23** | **23** |
+
+Found on the way: a date said day-first ("the fourteenth of March") was not masked at all, even in
+customer turns. That form is now masked too.

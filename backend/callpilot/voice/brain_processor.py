@@ -198,6 +198,22 @@ class AgentBrainProcessor(FrameProcessor):
             # Fallback in case the final BotStoppedSpeakingFrame never comes (e.g. no audio).
             self._end_task = self.create_task(self._end_when_quiet(max_wait=20.0))
 
+    # ---------------------------------------------------------------- engine failures
+    async def engine_failed(self, engine: str, detail: str = "") -> None:
+        """Called by the pipeline when the STT or TTS service reports an ErrorFrame."""
+        if self._ending:
+            return
+        if engine == "tts" and self._respond_task and not self._respond_task.done():
+            await self.cancel_task(self._respond_task)  # the rest of this answer cannot be spoken anyway
+        line = self.session.on_engine_failure(engine, detail)
+        if line:
+            await self.push_frame(TTSSpeakFrame(line))
+        if self.session.ended:
+            self._ending = True
+            self._cancel_silence()
+            # A broken TTS may never send BotStoppedSpeaking: cap the wait for the goodbye.
+            self._end_task = self.create_task(self._end_when_quiet(max_wait=8.0))
+
     # ---------------------------------------------------------------- silence
     def _start_silence_timer(self) -> None:
         self._cancel_silence()
@@ -261,4 +277,5 @@ class AgentBrainProcessor(FrameProcessor):
             "llm_first_sentence_ms": self.session.turn_latencies_ms,
             "interruptions": self.interruptions,
             "llm": getattr(self.session.llm, "label", self.session.llm.name),
+            "engine_failure": self.session.engine_failure,
         }

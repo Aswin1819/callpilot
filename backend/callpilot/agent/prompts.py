@@ -90,6 +90,14 @@ def technical_callback_line() -> str:
     return "Sorry, I'm having technical trouble on my end. I'll have someone call you back. Goodbye for now."
 
 
+def say_again_line() -> str:
+    return "Sorry, I didn't catch that. Could you say it again?"
+
+
+def engine_goodbye_line() -> str:
+    return "I'm sorry, I'm having technical trouble on this line. We'll call you back another time. Goodbye."
+
+
 def still_there_line() -> str:
     return "Are you still there?"
 

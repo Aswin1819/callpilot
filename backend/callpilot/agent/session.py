@@ -69,6 +69,8 @@ class CallSession:
         self.turn_latencies_ms: list[int] = []  # user-text-in -> first sentence out (LLM part only)
         self.llm_errors = 0  # failed model turns in a row
         self.silence_prompts = 0  # "are you still there?" check-ins since the customer last spoke
+        self.stt_failures = 0  # speech-to-text errors reported by the voice pipeline
+        self.engine_failure: str | None = None  # "stt" | "tts" when a speech engine ended the call
 
     # ------------------------------------------------------------------ helpers
     def _emit(self, type_: str, **data) -> None:
@@ -434,6 +436,32 @@ class CallSession:
         self._say(line)
         self.messages.append({"role": "user", "content": "(silence)"})
         self.messages.append({"role": "assistant", "content": line})
+        return line
+
+    def on_engine_failure(self, engine: str, detail: str = "") -> str | None:
+        """A speech engine reported an error mid-call (see voice/pipeline.py, D19).
+
+        * STT, first time: one customer turn was lost, so ask them to repeat it.
+        * STT again, or any TTS error: end politely with outcome no_outcome and a reason, so the
+          task is retried later. The campaign's circuit breaker counts these (campaigns/service.py).
+        Returns the line to speak, or None if the call is already over.
+        """
+        if self.ended:
+            return None
+        name = {"stt": "Speech-to-text", "tts": "Text-to-speech"}.get(engine, engine)
+        short = detail[:120]
+        if engine == "stt":
+            self.stt_failures += 1
+            if self.stt_failures == 1:
+                self._event("engine_error", f"{name} failed once ({short}); asked the customer to repeat.", "warn")
+                line = prompts.say_again_line()
+                self._say(line)
+                return line
+        self.engine_failure = engine
+        self._event("engine_failure", f"{name} engine failed ({short}); call ended, retried later.", "warn")
+        self._set_outcome("no_outcome", f"{name} engine failed mid-call.")
+        line = prompts.engine_goodbye_line()
+        self._say(line)
         return line
 
     def mark_interrupted(self, spoken_text: str | None = None) -> None:
